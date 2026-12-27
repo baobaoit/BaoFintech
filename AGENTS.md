@@ -1,0 +1,92 @@
+# AGENTS.md
+
+Rules for every coding agent and contributor working in this repository.
+
+## Purpose
+
+BaoFintech is a learn-by-building project covering Java, core banking and card
+transaction processing. The owner's understanding matters more than speed.
+
+## Communication
+
+- Talk to the owner in Vietnamese: chat, pull request descriptions and review
+  comments.
+- Write code, commit messages and repository documents in English.
+- Explain why an approach was chosen and which alternatives were rejected.
+- Push back, with reasons, when a request looks wrong or risky.
+
+## Workflow
+
+- Create or change files only after the owner has clearly agreed.
+- Work in this order: design, failing test, code, measurement.
+- Add a tool or dependency only when a current problem needs it.
+
+### When a requirement is unclear
+
+1. **Problem**: find the real harm behind the request and set aside any
+   suggested solution.
+2. **Flow**: sketch the current flow and mark where it would change.
+3. **Questions**: look for gaps in who, before and after, concurrency, failure
+   and scale.
+4. **Assumptions**: ask only the questions whose answers change the design.
+   Write down assumptions for the rest.
+5. **Options**: compare at least two directions and state the trade-offs.
+6. **Smallest slice**: build the smallest useful part and verify it.
+
+## Branches and pull requests
+
+| Branch | Created from | Merged into | Review |
+|---|---|---|---|
+| `develop/<function>` | `main` | `main` | Not required again, tests must pass |
+| `feature/<part>` | `develop/<function>` | `develop/<function>` | Required |
+
+- Never push directly to `main` or `develop/*` after creating the branch.
+- A pull request into `develop/*` changes at most 200 lines. Count added plus
+  deleted lines, including tests. Exclude generated files such as lockfiles.
+- Each pull request covers one idea.
+- Keep `develop/*` branches short-lived.
+- Never merge while tests are failing. Only the owner merges.
+
+### Merging
+
+- `feature/*` into `develop/*`: squash and merge, so each pull request becomes
+  one commit authored by the owner.
+- `develop/*` into `main`: merge commit, so every feature commit is kept.
+
+## Commit messages
+
+Follow [Conventional Commits](https://www.conventionalcommits.org). Pull request
+titles use the same format, because a squash merge can use them as the commit
+message.
+
+```
+<type>(<scope>): <summary>
+
+<why the change is needed, if it is not obvious>
+
+Co-authored-by: Claude <noreply@anthropic.com>
+```
+
+- **Types**: `feat`, `fix`, `test`, `perf`, `refactor`, `docs`, `build`, `ci`,
+  `chore`.
+- **Scope** is optional: `card`, `ledger`, `notification`, `admin`.
+- **Summary**: English, imperative, lowercase, no final period. The whole first
+  line has at most 72 characters.
+- `perf` commits include before and after numbers in the body.
+- When Claude helped write the change, end with the `Co-authored-by` line
+  exactly as shown. Add no model version and no session link.
+
+## Measurement
+
+- Every pull request states the problem, the hypothesis, how it was measured,
+  the result and the conclusion.
+- Choose a measure that fits: tests for behaviour, before and after numbers for
+  performance.
+- Compare performance under the same conditions, over several runs.
+- If a change needs no measurement, say why.
+
+## Safety
+
+- This repository is public. Never commit secrets, real card or customer data,
+  or code that belongs to an employer.
+- Use only fake card numbers and test data.
