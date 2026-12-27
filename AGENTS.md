@@ -5,7 +5,16 @@ Rules for every coding agent and contributor working in this repository.
 ## Purpose
 
 BaoFintech is a learn-by-building project covering Java, core banking and card
-transaction processing. The owner's understanding matters more than speed.
+transaction processing.
+
+## Technical decisions
+
+- Java 21, Spring Boot 4, PostgreSQL. Admin UI in Next.js.
+- Package as a WAR for an external Tomcat 11 behind Nginx. Never rely on the
+  embedded server.
+- Start as one application. Split out `notification` through Kafka only after
+  measurements show the need.
+- Test against real PostgreSQL with Testcontainers, not H2.
 
 ## Communication
 
@@ -44,7 +53,6 @@ transaction processing. The owner's understanding matters more than speed.
 - A pull request into `develop/*` changes at most 200 lines. Count added plus
   deleted lines, including tests. Exclude generated files such as lockfiles.
 - Each pull request covers one idea.
-- Keep `develop/*` branches short-lived.
 - Never merge while tests are failing. Only the owner merges.
 
 ### Merging
