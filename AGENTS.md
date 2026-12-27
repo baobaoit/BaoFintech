@@ -22,6 +22,13 @@ transaction processing.
 - Run one test class: `./mvnw test -Dtest=ApplicationSmokeTest`
 - Tests start PostgreSQL through Testcontainers, so Docker must be running.
 
+## Java code
+
+- Put each function in its own subpackage of `io.github.baobaoit.baofintech`,
+  such as `card` or `ledger`.
+- Write Javadoc only for what the code cannot show: why, units, limits, error
+  behaviour, and repeated or concurrent calls. Try a clearer name first.
+
 ## Communication
 
 - Talk to the owner in Vietnamese: chat, pull request descriptions and review
