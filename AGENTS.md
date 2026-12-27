@@ -21,12 +21,15 @@ transaction processing.
 - Talk to the owner in Vietnamese: chat, pull request descriptions and review
   comments.
 - Write code, commit messages and repository documents in English.
+- The owner is learning. Explain a new concept before using it or asking about
+  it.
 - Explain why an approach was chosen and which alternatives were rejected.
 - Push back, with reasons, when a request looks wrong or risky.
 
 ## Workflow
 
-- Create or change files only after the owner has clearly agreed.
+- Get the owner's explicit agreement before each task or pull request. A
+  question from the owner is not agreement.
 - Work in this order: design, failing test, code, measurement.
 - Add a tool or dependency only when a current problem needs it.
 
@@ -52,6 +55,7 @@ transaction processing.
 - Never push directly to `main` or `develop/*` after creating the branch.
 - A pull request into `develop/*` changes at most 200 lines. Count added plus
   deleted lines, including tests. Exclude generated files such as lockfiles.
+  Split the work before opening a larger one.
 - Each pull request covers one idea.
 - Never merge while tests are failing. Only the owner merges.
 
@@ -88,12 +92,11 @@ Co-authored-by: Claude <noreply@anthropic.com>
 
 ## Measurement
 
-- Every pull request states the problem, the hypothesis, how it was measured,
-  the result and the conclusion.
-- Choose a measure that fits: tests for behaviour, before and after numbers for
-  performance.
-- Compare performance under the same conditions, over several runs.
-- If a change needs no measurement, say why.
+- Every pull request states the problem and how the change was verified.
+- Behaviour changes are verified by tests.
+- Performance changes also state a hypothesis, before and after numbers, and a
+  conclusion. Use the same conditions, at least 5 runs, and report the median.
+- Documentation-only changes need no measurement.
 
 ## Safety
 
