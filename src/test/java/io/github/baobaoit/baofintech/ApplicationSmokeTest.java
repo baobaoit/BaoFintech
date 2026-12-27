@@ -1,4 +1,4 @@
-package com.baofintech;
+package io.github.baobaoit.baofintech;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

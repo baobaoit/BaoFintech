@@ -1,4 +1,4 @@
-package com.baofintech;
+package io.github.baobaoit.baofintech;
 
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;

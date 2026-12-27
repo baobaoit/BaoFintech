@@ -11,7 +11,7 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.baofintech</groupId>
+    <groupId>io.github.baobaoit</groupId>
     <artifactId>baofintech</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <packaging>war</packaging>
