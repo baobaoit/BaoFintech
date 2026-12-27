@@ -82,7 +82,9 @@ Co-authored-by: Claude <noreply@anthropic.com>
   line has at most 72 characters.
 - `perf` commits include before and after numbers in the body.
 - When Claude helped write the change, end with the `Co-authored-by` line
-  exactly as shown. Add no model version and no session link.
+  exactly as shown.
+- Add no model version and no session link to commit messages, pull request
+  descriptions or comments.
 
 ## Measurement
 
