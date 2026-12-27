@@ -16,6 +16,12 @@ transaction processing.
   measurements show the need.
 - Test against real PostgreSQL with Testcontainers, not H2.
 
+## Commands
+
+- Build and run all tests: `./mvnw verify`
+- Run one test class: `./mvnw test -Dtest=ApplicationSmokeTest`
+- Tests start PostgreSQL through Testcontainers, so Docker must be running.
+
 ## Communication
 
 - Talk to the owner in Vietnamese: chat, pull request descriptions and review
