@@ -82,7 +82,8 @@ date by the time the lines are written.
 |---|---|
 | `Account` | How debits and credits change its balance |
 | `LedgerTransaction` | What makes a transaction valid |
-| `LedgerRepository` | All SQL, through `JdbcClient` |
+| `LedgerRepository` | An interface: what the ledger needs from storage |
+| `JdbcLedgerRepository` | All SQL, through `JdbcClient` |
 | `LedgerService` | The flow and its database transaction |
 
 The rules can then be tested without a database. An account never loads its
@@ -139,7 +140,7 @@ reversals.
 
 | # | Slice | Proof | Status |
 |---|---|---|---|
-| 1 | Accounts, debit and credit lines, balance by adding up lines | A failure between the two lines leaves neither | To do |
+| 1 | Accounts, debit and credit lines, balance by adding up lines | A failure between the two lines leaves neither | Done |
 | 2 | Refuse when money is short, lock the account | Two payments of 80,000 on 100,000 at once: only one succeeds | To do |
 | 3 | Process each code once | The same code sent twice debits once | To do |
 | 4 | Reversal | A wrong debit of 500,000 is reversed and the balance is restored; a second reversal is refused | To do |
