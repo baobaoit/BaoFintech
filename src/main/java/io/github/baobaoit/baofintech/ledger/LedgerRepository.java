@@ -55,7 +55,16 @@ interface LedgerRepository {
      *
      * @param code the code that was sent
      * @param processed what it asked for and the answer
-     * @return false when the code already has an answer, so the caller must undo the money movement
+     * @return false when the code already has an answer, so the caller must undo any money it moved
      */
     boolean saveCode(TransactionCode code, ProcessedCode processed);
+
+    /**
+     * Fills in the transaction of a code that was saved before its money moved. The caller must do
+     * both in one database transaction, because a code without a transaction means refused.
+     *
+     * @param code a code that was saved without a transaction
+     * @param transactionId the transaction that moved the money
+     */
+    void completeCode(TransactionCode code, long transactionId);
 }
