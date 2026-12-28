@@ -89,7 +89,8 @@ class LedgerServiceTest {
     void acceptsOnlyOneOfTwoPaymentsAtTheSameTime() {
         ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
 
-        var payments = startTogether(() -> pay("A1", 80_000), () -> pay("A2", 80_000));
+        List<CompletableFuture<PaymentResult>> payments =
+                startTogether(() -> pay("A1", 80_000), () -> pay("A2", 80_000));
         List<PaymentResult> results = payments.stream().map(CompletableFuture::join).toList();
 
         assertThat(ledger.balanceOf(customer)).isEqualTo(20_000);
@@ -135,7 +136,8 @@ class LedgerServiceTest {
     void samePaymentSentTwiceAtTheSameTimeGetsOneResult() {
         ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
 
-        var payments = startTogether(() -> pay("A1", 30_000), () -> pay("A1", 30_000));
+        List<CompletableFuture<PaymentResult>> payments =
+                startTogether(() -> pay("A1", 30_000), () -> pay("A1", 30_000));
 
         assertThat(payments.get(0).join()).isEqualTo(payments.get(1).join());
         assertThat(ledger.balanceOf(customer)).isEqualTo(70_000);
@@ -147,7 +149,8 @@ class LedgerServiceTest {
         ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
         ledger.deposit(cash, other, 100_000, "Counter", "teller-1");
 
-        var payments = startTogether(() -> pay("A1", 30_000), () -> pay("A1", other, 30_000));
+        List<CompletableFuture<PaymentResult>> payments =
+                startTogether(() -> pay("A1", 30_000), () -> pay("A1", other, 30_000));
         List<String> outcomes = payments.stream().map(payment -> payment.handle((result, error) ->
                 error == null ? "moved" : error.getCause().getMessage()).join()).toList();
 
