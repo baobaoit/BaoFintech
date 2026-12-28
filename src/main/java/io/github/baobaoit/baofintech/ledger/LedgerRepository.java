@@ -13,6 +13,16 @@ interface LedgerRepository {
     Account findAccount(long id);
 
     /**
+     * Reads one account and locks it until the current database transaction ends. Another caller
+     * that locks the same account waits, so read the balance only after this returns.
+     *
+     * @param id the account id
+     * @return the account, never null
+     * @throws IllegalArgumentException if the account does not exist
+     */
+    Account lockAccount(long id);
+
+    /**
      * Works out the balance from every saved line of the account.
      *
      * @param account an account that exists
