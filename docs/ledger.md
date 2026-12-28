@@ -122,6 +122,10 @@ Transactions on the same debited account wait for each other. Payments by
 different customers do not, even at the same merchant. The bank's cash account
 is not locked, otherwise every deposit would wait in one queue.
 
+The lock is `FOR NO KEY UPDATE`. `FOR UPDATE` would also make a deposit wait for
+a payment of the same customer, because the deposit's lines check the account
+through a foreign key.
+
 `@Transactional` alone is not enough. It makes the two lines succeed or fail
 together, but at the default isolation level two transactions can still read the
 same balance.
@@ -151,7 +155,7 @@ reversals.
 | # | Slice | Proof | Status |
 |---|---|---|---|
 | 1 | Accounts, debit and credit lines, balance by adding up lines | A failure between the two lines leaves neither | Done |
-| 2 | Refuse when money is short, lock the account | Two payments of 80,000 on 100,000 at once: only one succeeds | In progress: refuses, but does not lock yet |
+| 2 | Refuse when money is short, lock the account | Two payments of 80,000 on 100,000 at once: only one succeeds | Done |
 | 3 | Process each code once | The same code sent twice debits once | To do |
 | 4 | Reversal | A wrong debit of 500,000 is reversed and the balance is restored; a second reversal is refused | To do |
 | 5 | Measure with 1 million lines, then store the balance | Numbers before and after, and the stored balance equals the sum of lines | To do |
