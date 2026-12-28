@@ -2,6 +2,7 @@ package io.github.baobaoit.baofintech.ledger;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class Ledger {
@@ -19,6 +20,7 @@ public class Ledger {
      * @throws org.springframework.dao.DataIntegrityViolationException if an account does not exist
      *     or the amount is not positive
      */
+    @Transactional
     public long post(Posting posting) {
         long transactionId = jdbc.sql("""
                         INSERT INTO ledger_transaction (type, reason, created_by)
