@@ -19,7 +19,7 @@ class JdbcLedgerRepository implements LedgerRepository {
                 .orElseThrow(() -> new IllegalArgumentException("account does not exist: " + id));
     }
 
-    /** Reads every line of the account, so it gets slower as lines accumulate. */
+    // Reads every line of the account, so it gets slower as lines accumulate.
     @Override
     public long balanceOf(Account account) {
         return jdbc.sql("""

@@ -4,7 +4,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Balances are not checked yet, and calling a method twice moves the money twice.
+ * The only way for other packages to move money and read balances.
  * {@code @Transactional} is on the class, so a new method cannot forget it.
  */
 @Service
@@ -17,19 +17,53 @@ public class LedgerService {
         this.repository = repository;
     }
 
+    /**
+     * Puts money into a customer's account, against the cash the bank received.
+     *
+     * <p>Calling this twice moves the money twice.
+     *
+     * @param bankCashId the account for the cash the bank holds
+     * @param customerId the account that receives the money
+     * @param amount whole VND, greater than zero
+     * @param reason why the money moves
+     * @param createdBy who or what asked for it
+     * @return the id of the new transaction
+     * @throws IllegalArgumentException if an account does not exist or has the wrong type, the amount
+     *     is not greater than zero, or the reason or creator is blank
+     */
     public long deposit(long bankCashId, long customerId, long amount, String reason, String createdBy) {
         Account bankCash = repository.findAccount(bankCashId);
         Account customer = repository.findAccount(customerId);
         return repository.save(LedgerTransaction.deposit(bankCash, customer, amount, reason, createdBy));
     }
 
+    /**
+     * Moves money from a customer to a merchant.
+     *
+     * <p>The balance is not checked yet, and calling this twice moves the money twice.
+     *
+     * @param customerId the account that pays
+     * @param merchantId the account that receives the money
+     * @param amount whole VND, greater than zero
+     * @param reason why the money moves
+     * @param createdBy who or what asked for it
+     * @return the id of the new transaction
+     * @throws IllegalArgumentException if an account does not exist or has the wrong type, the amount
+     *     is not greater than zero, or the reason or creator is blank
+     */
     public long payment(long customerId, long merchantId, long amount, String reason, String createdBy) {
         Account customer = repository.findAccount(customerId);
         Account merchant = repository.findAccount(merchantId);
         return repository.save(LedgerTransaction.payment(customer, merchant, amount, reason, createdBy));
     }
 
-    /** Returns whole VND. */
+    /**
+     * Reads the current balance of an account.
+     *
+     * @param accountId the account to read
+     * @return whole VND
+     * @throws IllegalArgumentException if the account does not exist
+     */
     public long balanceOf(long accountId) {
         return repository.balanceOf(repository.findAccount(accountId));
     }
