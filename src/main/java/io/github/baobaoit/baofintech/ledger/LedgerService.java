@@ -57,10 +57,15 @@ public class LedgerService {
         Account customer = repository.lockAccount(customerId);
         Account merchant = repository.findAccount(merchantId);
         LedgerTransaction payment = LedgerTransaction.payment(customer, merchant, amount, reason, createdBy);
-        if (!payment.isCoveredBy(repository.balanceOf(customer))) {
-            return new PaymentResult.Refused();
-        }
-        return new PaymentResult.Accepted(repository.save(payment));
+        ProcessedCode processed = repository.findCode(code).orElseGet(() -> process(code, payment));
+        return processed.paymentResult();
+    }
+
+    private ProcessedCode process(TransactionCode code, LedgerTransaction payment) {
+        boolean covered = payment.isCoveredBy(repository.balanceOf(payment.debit()));
+        ProcessedCode processed = ProcessedCode.of(payment, covered ? repository.save(payment) : null);
+        repository.saveCode(code, processed);
+        return processed;
     }
 
     /**

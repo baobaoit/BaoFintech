@@ -102,6 +102,26 @@ class LedgerServiceTest {
     }
 
     @Test
+    void sendingAPaymentAgainMovesTheMoneyOnce() {
+        ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
+
+        PaymentResult first = pay("A1", 30_000);
+
+        assertThat(pay("A1", 30_000)).isEqualTo(first);
+        assertThat(ledger.balanceOf(customer)).isEqualTo(70_000);
+    }
+
+    @Test
+    void refusedPaymentStaysRefusedAfterADeposit() {
+        ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
+        pay("A1", 120_000);
+        ledger.deposit(cash, customer, 50_000, "Counter", "teller-1");
+
+        assertThat(pay("A1", 120_000)).isEqualTo(new PaymentResult.Refused());
+        assertThat(ledger.balanceOf(customer)).isEqualTo(150_000);
+    }
+
+    @Test
     void depositDoesNotWaitForAPaymentOfTheSameCustomer() {
         ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
 

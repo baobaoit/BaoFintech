@@ -1,5 +1,6 @@
 package io.github.baobaoit.baofintech.ledger;
 
+import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -44,6 +45,27 @@ class JdbcLedgerRepository implements LedgerRepository {
         insertLine(id, transaction.debit(), "DEBIT", transaction.amount());
         insertLine(id, transaction.credit(), "CREDIT", transaction.amount());
         return id;
+    }
+
+    @Override
+    public Optional<ProcessedCode> findCode(TransactionCode code) {
+        return jdbc.sql("""
+                        SELECT type, debit_account_id, credit_account_id, amount, transaction_id
+                        FROM processed_code WHERE sender_id = ? AND code = ?
+                        """)
+                .params(code.senderId(), code.value()).query(ProcessedCode.class).optional();
+    }
+
+    @Override
+    public void saveCode(TransactionCode code, ProcessedCode processed) {
+        jdbc.sql("""
+                        INSERT INTO processed_code
+                            (sender_id, code, type, debit_account_id, credit_account_id, amount, transaction_id)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """)
+                .params(code.senderId(), code.value(), processed.type().name(), processed.debitAccountId(),
+                        processed.creditAccountId(), processed.amount(), processed.transactionId())
+                .update();
     }
 
     private Account readAccount(String sql, long id) {
