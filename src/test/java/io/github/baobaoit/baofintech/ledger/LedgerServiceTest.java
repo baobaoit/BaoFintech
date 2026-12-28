@@ -27,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import(PostgresTestConfiguration.class)
 class LedgerServiceTest {
 
-    private static final long UNKNOWN_ID = -1;
+    private static final AccountId UNKNOWN_ID = new AccountId(-1);
 
     @Autowired
     LedgerService ledger;
@@ -38,9 +38,9 @@ class LedgerServiceTest {
     @Autowired
     TransactionTemplate transaction;
 
-    long cash;
-    long customer;
-    long merchant;
+    AccountId cash;
+    AccountId customer;
+    AccountId merchant;
 
     @BeforeEach
     void createAccounts() {
@@ -136,7 +136,7 @@ class LedgerServiceTest {
                 .withMessage("code A1 of terminal-1 was already used for a different request");
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> ledger.payment(
-                        request("terminal-1", "A1"), customer, insertAccount("MERCHANT"), 30_000))
+                        request("terminal-1", "A1"), customer, insertAccount("MERCHANT"), new Amount(30_000)))
                 .withMessageContaining("already used");
         assertThat(ledger.balanceOf(customer)).isEqualTo(70_000);
     }
@@ -154,7 +154,7 @@ class LedgerServiceTest {
 
     @Test
     void refusesACodeThatAnotherCustomerUsesAtTheSameTime() {
-        long other = insertAccount("CUSTOMER");
+        AccountId other = insertAccount("CUSTOMER");
         deposit("B1", 100_000);
         deposit("B2", other, 100_000);
 
@@ -238,24 +238,25 @@ class LedgerServiceTest {
         assertThat(ledger.balanceOf(customer)).isEqualTo(100_000);
     }
 
-    private long insertAccount(String type) {
-        return jdbc.sql("INSERT INTO account (type) VALUES (?) RETURNING id").param(type).query(Long.class).single();
+    private AccountId insertAccount(String type) {
+        return new AccountId(jdbc.sql("INSERT INTO account (type) VALUES (?) RETURNING id")
+                .param(type).query(Long.class).single());
     }
 
     private long deposit(String code, long amount) {
         return deposit(code, customer, amount);
     }
 
-    private long deposit(String code, long receiver, long amount) {
-        return ledger.deposit(request("teller-1", code), cash, receiver, amount);
+    private long deposit(String code, AccountId receiver, long amount) {
+        return ledger.deposit(request("teller-1", code), cash, receiver, new Amount(amount));
     }
 
     private PaymentResult pay(String code, long amount) {
         return pay(code, customer, amount);
     }
 
-    private PaymentResult pay(String code, long payer, long amount) {
-        return ledger.payment(request("terminal-1", code), payer, merchant, amount);
+    private PaymentResult pay(String code, AccountId payer, long amount) {
+        return ledger.payment(request("terminal-1", code), payer, merchant, new Amount(amount));
     }
 
     private static RequestInfo request(String sender, String code) {

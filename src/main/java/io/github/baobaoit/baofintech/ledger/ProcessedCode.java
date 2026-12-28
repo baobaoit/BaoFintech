@@ -14,7 +14,8 @@ record ProcessedCode(
 
     static ProcessedCode of(LedgerTransaction asked, Long transactionId) {
         return new ProcessedCode(
-                asked.type(), asked.debit().id(), asked.credit().id(), asked.amount(), transactionId);
+                asked.type(), asked.debit().id().value(), asked.credit().id().value(), asked.amount().value(),
+                transactionId);
     }
 
     boolean isFor(LedgerTransaction asked) {
