@@ -1,0 +1,21 @@
+package io.github.baobaoit.baofintech.ledger;
+
+import static io.github.baobaoit.baofintech.ledger.LedgerTransaction.Type.PAYMENT;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class LedgerTransactionTest {
+
+    private static final long CUSTOMER = 1;
+    private static final long MERCHANT = 2;
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, -1})
+    void refusesAmountThatIsNotPositive(long amount) {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new LedgerTransaction(PAYMENT, "Coffee", "terminal-1", CUSTOMER, MERCHANT, amount))
+                .withMessageContaining("amount");
+    }
+}
