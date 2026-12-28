@@ -24,6 +24,7 @@ class LedgerSchemaTest {
 
     private static final long UNKNOWN_ID = -1;
     private static final Long REFUSED = null;
+    private static final Long NOTHING_REVERSED = null;
 
     @Autowired
     JdbcClient jdbc;
@@ -36,11 +37,7 @@ class LedgerSchemaTest {
     void createDeposit() {
         cash = insertAccount("BANK_CASH");
         customer = insertAccount("CUSTOMER");
-        deposit = jdbc.sql("""
-                        INSERT INTO ledger_transaction (type, reason, created_by)
-                        VALUES ('DEPOSIT', 'Cash at the counter', 'teller-1') RETURNING id
-                        """)
-                .query(Long.class).single();
+        deposit = insertTransaction("DEPOSIT", NOTHING_REVERSED);
     }
 
     @Test
@@ -100,9 +97,49 @@ class LedgerSchemaTest {
         assertRefused("processed_code_transaction_fk", () -> insertCode("teller-1", "A1", UNKNOWN_ID));
     }
 
+    @Test
+    void refusesASecondReversalOfTheSameTransaction() {
+        insertTransaction("REVERSAL", deposit);
+
+        assertRefused("ledger_transaction_reversed_once", () -> insertTransaction("REVERSAL", deposit));
+    }
+
+    @Test
+    void refusesAReversalThatReversesNothing() {
+        assertRefused("ledger_transaction_reversal_link", () -> insertTransaction("REVERSAL", NOTHING_REVERSED));
+    }
+
+    @Test
+    void refusesADepositThatReversesATransaction() {
+        assertRefused("ledger_transaction_reversal_link", () -> insertTransaction("DEPOSIT", deposit));
+    }
+
+    @Test
+    void refusesAReversalOfAnUnknownTransaction() {
+        assertRefused("ledger_transaction_reversed_fk", () -> insertTransaction("REVERSAL", UNKNOWN_ID));
+    }
+
+    @Test
+    void refusesAReversalCodeThatReversesNothing() {
+        assertRefused("processed_code_reversal_link", () -> insertReversalCode(NOTHING_REVERSED));
+    }
+
+    @Test
+    void refusesAReversalCodeOfAnUnknownTransaction() {
+        assertRefused("processed_code_reversed_fk", () -> insertReversalCode(UNKNOWN_ID));
+    }
+
     private long insertAccount(String type) {
         return jdbc.sql("INSERT INTO account (type) VALUES (?) RETURNING id")
                 .param(type).query(Long.class).single();
+    }
+
+    private long insertTransaction(String type, Long reversedId) {
+        return jdbc.sql("""
+                        INSERT INTO ledger_transaction (type, reason, created_by, reversed_transaction_id)
+                        VALUES (?, 'Cash at the counter', 'teller-1', ?) RETURNING id
+                        """)
+                .params(type, reversedId).query(Long.class).single();
     }
 
     private void insertLine(long transactionId, long accountId, String side, long amount) {
@@ -117,6 +154,16 @@ class LedgerSchemaTest {
                         VALUES (?, ?, 'DEPOSIT', ?, ?, 100000, ?)
                         """)
                 .params(senderId, code, cash, customer, transactionId).update();
+    }
+
+    private void insertReversalCode(Long reversedId) {
+        jdbc.sql("""
+                        INSERT INTO processed_code
+                            (sender_id, code, type, debit_account_id, credit_account_id, amount,
+                             reversed_transaction_id)
+                        VALUES ('teller-1', 'R1', 'REVERSAL', ?, ?, 100000, ?)
+                        """)
+                .params(customer, cash, reversedId).update();
     }
 
     private static void assertRefused(String constraint, Runnable insert) {
