@@ -35,7 +35,14 @@ public class LedgerService {
             TransactionCode code, long bankCashId, long customerId, long amount, String reason, String createdBy) {
         Account bankCash = repository.findAccount(bankCashId);
         Account customer = repository.findAccount(customerId);
-        return repository.save(LedgerTransaction.deposit(bankCash, customer, amount, reason, createdBy));
+        LedgerTransaction deposit = LedgerTransaction.deposit(bankCash, customer, amount, reason, createdBy);
+        // No account is locked here. Saving the code first makes a repeat wait before it moves any money.
+        if (!repository.saveCode(code, ProcessedCode.of(deposit, null))) {
+            return repository.findCode(code).orElseThrow().transactionId();
+        }
+        long transactionId = repository.save(deposit);
+        repository.completeCode(code, transactionId);
+        return transactionId;
     }
 
     /**

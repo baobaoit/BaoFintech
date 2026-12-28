@@ -69,6 +69,12 @@ class JdbcLedgerRepository implements LedgerRepository {
                 .update() == 1;
     }
 
+    @Override
+    public void completeCode(TransactionCode code, long transactionId) {
+        jdbc.sql("UPDATE processed_code SET transaction_id = ? WHERE sender_id = ? AND code = ?")
+                .params(transactionId, code.senderId(), code.value()).update();
+    }
+
     private Account readAccount(String sql, long id) {
         return jdbc.sql(sql).param(id).query(Account.class).optional()
                 .orElseThrow(() -> new IllegalArgumentException("account does not exist: " + id));

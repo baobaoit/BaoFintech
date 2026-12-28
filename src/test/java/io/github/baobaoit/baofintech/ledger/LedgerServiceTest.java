@@ -161,6 +161,23 @@ class LedgerServiceTest {
     }
 
     @Test
+    void sendingADepositAgainMovesTheMoneyOnce() {
+        long first = deposit("B1", 100_000);
+
+        assertThat(deposit("B1", 100_000)).isEqualTo(first);
+        assertThat(ledger.balanceOf(customer)).isEqualTo(100_000);
+    }
+
+    @Test
+    void sameDepositSentTwiceAtTheSameTimeGetsOneResult() {
+        List<CompletableFuture<Long>> deposits =
+                startTogether(() -> deposit("B1", 100_000), () -> deposit("B1", 100_000));
+
+        assertThat(deposits.get(0).join()).isEqualTo(deposits.get(1).join());
+        assertThat(ledger.balanceOf(customer)).isEqualTo(100_000);
+    }
+
+    @Test
     void depositDoesNotWaitForAPaymentOfTheSameCustomer() {
         deposit("B1", 100_000);
 
