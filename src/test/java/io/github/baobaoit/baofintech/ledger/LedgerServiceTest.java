@@ -178,6 +178,19 @@ class LedgerServiceTest {
     }
 
     @Test
+    void refusesACodeThatWasUsedForAnotherDeposit() {
+        deposit("B1", 100_000);
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> deposit("B1", 50_000))
+                .withMessage("code B1 of teller-1 was already used for a different request");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> deposit("B1", insertAccount("CUSTOMER"), 100_000))
+                .withMessageContaining("already used");
+        assertThat(countRows()).isEqualTo("transactions=1, lines=2");
+    }
+
+    @Test
     void depositDoesNotWaitForAPaymentOfTheSameCustomer() {
         deposit("B1", 100_000);
 
@@ -201,7 +214,7 @@ class LedgerServiceTest {
     }
 
     @Test
-    void leavesNothingWhenTheCreditLineFails() {
+    void leavesNothingWhenTheCreditLineFailsSoTheCodeStillWorks() {
         jdbc.sql("ALTER TABLE ledger_line ADD CONSTRAINT test_no_credit CHECK (side <> 'CREDIT')").update();
         try {
             assertThatExceptionOfType(DataIntegrityViolationException.class)
@@ -211,6 +224,9 @@ class LedgerServiceTest {
         } finally {
             jdbc.sql("ALTER TABLE ledger_line DROP CONSTRAINT test_no_credit").update();
         }
+
+        deposit("B1", 100_000);
+        assertThat(ledger.balanceOf(customer)).isEqualTo(100_000);
     }
 
     private long insertAccount(String type) {
