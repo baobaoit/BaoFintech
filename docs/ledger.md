@@ -130,10 +130,21 @@ through a foreign key.
 together, but at the default isolation level two transactions can still read the
 same balance.
 
-A unique constraint on sender id and transaction code is the last line of
-defence against processing a code twice. This matters most for deposits, which
-take no lock. A unique constraint on the reversal link does the same for
+The primary key on sender id and transaction code is the last line of defence
+against processing a code twice. This matters most for deposits, which take no
+lock, and for one code sent for two customers, whose locks do not meet. A unique constraint on the reversal link does the same for
 reversals.
+
+### Processed codes: a table of their own
+
+| Option | Why it was or was not chosen |
+|---|---|
+| Table `processed_code` | Chosen: a refusal can be saved, and it has no transaction |
+| Columns on `ledger_transaction` | Rejected: a refused code would leave no trace, so a resend after a deposit would move money |
+
+The key is the sender id and the code. The row keeps the type, both accounts and
+the amount, which are the content that a resend is compared with. An empty
+transaction id means the request was refused.
 
 ## Assumptions
 
