@@ -50,10 +50,12 @@ interface LedgerRepository {
     Optional<ProcessedCode> findCode(TransactionCode code);
 
     /**
-     * Remembers the answer to a code, in the same database transaction as the money movement.
+     * Remembers the answer to a code, in the same database transaction as the money movement. Waits
+     * when another database transaction is saving the same code.
      *
      * @param code the code that was sent
      * @param processed what it asked for and the answer
+     * @return false when the code already has an answer, so the caller must undo the money movement
      */
-    void saveCode(TransactionCode code, ProcessedCode processed);
+    boolean saveCode(TransactionCode code, ProcessedCode processed);
 }

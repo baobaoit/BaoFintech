@@ -142,6 +142,22 @@ class LedgerServiceTest {
     }
 
     @Test
+    void refusesACodeThatAnotherCustomerUsesAtTheSameTime() {
+        long other = insertAccount("CUSTOMER");
+        ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
+        ledger.deposit(cash, other, 100_000, "Counter", "teller-1");
+
+        var payments = startTogether(() -> pay("A1", 30_000), () -> pay("A1", other, 30_000));
+        List<String> outcomes = payments.stream().map(payment -> payment.handle((result, error) ->
+                error == null ? "moved" : error.getCause().getMessage()).join()).toList();
+
+        assertThat(outcomes).containsExactlyInAnyOrder(
+                "moved", "code A1 of terminal-1 was already used for a different request");
+        assertThat(ledger.balanceOf(merchant)).isEqualTo(30_000);
+        assertThat(countRows()).isEqualTo("transactions=3, lines=6");
+    }
+
+    @Test
     void depositDoesNotWaitForAPaymentOfTheSameCustomer() {
         ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
 
@@ -183,8 +199,12 @@ class LedgerServiceTest {
     }
 
     private PaymentResult pay(String code, long amount) {
+        return pay(code, customer, amount);
+    }
+
+    private PaymentResult pay(String code, long payer, long amount) {
         return ledger.payment(
-                new TransactionCode("terminal-1", code), customer, merchant, amount, "Coffee", "terminal-1");
+                new TransactionCode("terminal-1", code), payer, merchant, amount, "Coffee", "terminal-1");
     }
 
     // Blocks writing but not reading, so both payments are under way before either can finish.

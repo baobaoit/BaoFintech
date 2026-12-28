@@ -62,8 +62,7 @@ public class LedgerService {
         LedgerTransaction payment = LedgerTransaction.payment(customer, merchant, amount, reason, createdBy);
         ProcessedCode processed = repository.findCode(code).orElseGet(() -> process(code, payment));
         if (!processed.isFor(payment)) {
-            throw new IllegalArgumentException("code %s of %s was already used for a different request"
-                    .formatted(code.value(), code.senderId()));
+            throw alreadyUsed(code);
         }
         return processed.paymentResult();
     }
@@ -71,8 +70,16 @@ public class LedgerService {
     private ProcessedCode process(TransactionCode code, LedgerTransaction payment) {
         boolean covered = payment.isCoveredBy(repository.balanceOf(payment.debit()));
         ProcessedCode processed = ProcessedCode.of(payment, covered ? repository.save(payment) : null);
-        repository.saveCode(code, processed);
+        // A repeat of this payment waits for the customer's lock, so only another customer gets here.
+        if (!repository.saveCode(code, processed)) {
+            throw alreadyUsed(code);
+        }
         return processed;
+    }
+
+    private static IllegalArgumentException alreadyUsed(TransactionCode code) {
+        return new IllegalArgumentException("code %s of %s was already used for a different request"
+                .formatted(code.value(), code.senderId()));
     }
 
     /**
