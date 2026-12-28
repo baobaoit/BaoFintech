@@ -88,6 +88,7 @@ checking for it.
 | `PaymentResult` | The answer to a payment: accepted or refused |
 | `TransactionCode` | The sender id and code that name one request |
 | `RequestInfo` | What every request brings: its code, a `Reason` and a `Creator` |
+| `AccountId`, `Amount` | Which account, and how much money moves, always above zero |
 | `ProcessedCode` | What a code asked for and the answer it got |
 | `LedgerRepository` | An interface: what the ledger needs from storage |
 | `JdbcLedgerRepository` | All SQL, through `JdbcClient` |
@@ -98,7 +99,9 @@ lines, because one with a million lines would be slow. JPA is not used: lines
 are only added, so tracking changes to objects brings nothing.
 
 A value gets its own type when it has a rule, or when it could be mistaken for
-another value. Swapping a `Reason` and a `Creator` does not compile.
+another value. Swapping a `Reason` and a `Creator` does not compile. Two
+`AccountId`s can still be swapped, and the rule about sides refuses that. A
+balance stays a plain number, because it can be zero.
 
 ### Refusal: a returned result, not an exception
 
