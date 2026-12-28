@@ -33,6 +33,28 @@ class LedgerTransactionTest {
     }
 
     @Test
+    void reversalOfAPaymentMovesTheMoneyBackToTheCustomer() {
+        LedgerTransaction payment = LedgerTransaction.payment(CUSTOMER, MERCHANT, AMOUNT, REASON, CREATOR);
+        Reason mistake = new Reason("Wrong customer");
+        Creator manager = new Creator("manager-1");
+
+        LedgerTransaction reversal = LedgerTransaction.reversal(5, payment, mistake, manager);
+
+        assertThat(reversal).isEqualTo(new LedgerTransaction(
+                LedgerTransaction.Type.REVERSAL, mistake, manager, MERCHANT, CUSTOMER, AMOUNT, 5L));
+    }
+
+    @Test
+    void reversalOfADepositTakesTheMoneyFromTheCustomer() {
+        LedgerTransaction deposit = LedgerTransaction.deposit(CASH, CUSTOMER, AMOUNT, REASON, CREATOR);
+
+        LedgerTransaction reversal = LedgerTransaction.reversal(5, deposit, REASON, CREATOR);
+
+        assertThat(reversal.debit()).isEqualTo(CUSTOMER);
+        assertThat(reversal.credit()).isEqualTo(CASH);
+    }
+
+    @Test
     void refusesSwappedAccounts() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> LedgerTransaction.deposit(CUSTOMER, CASH, AMOUNT, REASON, CREATOR))
