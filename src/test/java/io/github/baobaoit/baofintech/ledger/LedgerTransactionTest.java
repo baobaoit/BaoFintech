@@ -55,6 +55,28 @@ class LedgerTransactionTest {
     }
 
     @Test
+    void refusesToReverseAReversal() {
+        LedgerTransaction payment = LedgerTransaction.payment(CUSTOMER, MERCHANT, AMOUNT, REASON, CREATOR);
+        LedgerTransaction reversal = LedgerTransaction.reversal(5, payment, REASON, CREATOR);
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> LedgerTransaction.reversal(6, reversal, REASON, CREATOR))
+                .withMessage("a reversal cannot be reversed: 6");
+    }
+
+    @Test
+    void onlyAReversalNamesTheTransactionItReverses() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new LedgerTransaction(
+                        LedgerTransaction.Type.REVERSAL, REASON, CREATOR, MERCHANT, CUSTOMER, AMOUNT, null))
+                .withMessage("REVERSAL cannot have reversed transaction null");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new LedgerTransaction(
+                        LedgerTransaction.Type.PAYMENT, REASON, CREATOR, CUSTOMER, MERCHANT, AMOUNT, 5L))
+                .withMessage("PAYMENT cannot have reversed transaction 5");
+    }
+
+    @Test
     void refusesSwappedAccounts() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> LedgerTransaction.deposit(CUSTOMER, CASH, AMOUNT, REASON, CREATOR))

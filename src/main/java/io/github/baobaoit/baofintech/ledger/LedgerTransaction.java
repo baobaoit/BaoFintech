@@ -44,6 +44,9 @@ record LedgerTransaction(
             throw new IllegalArgumentException("%s must debit %s and credit %s, not debit %s and credit %s"
                     .formatted(type, type.debit, type.credit, debit.type(), credit.type()));
         }
+        if ((type == Type.REVERSAL) != (reversedId != null)) {
+            throw new IllegalArgumentException("%s cannot have reversed transaction %s".formatted(type, reversedId));
+        }
     }
 
     static LedgerTransaction deposit(
@@ -64,8 +67,12 @@ record LedgerTransaction(
      * @param reason why it has to be reversed
      * @param creator who or what asked for the reversal
      * @return the same amount in the opposite direction
+     * @throws IllegalArgumentException if the earlier transaction is a reversal itself
      */
     static LedgerTransaction reversal(long reversedId, LedgerTransaction reversed, Reason reason, Creator creator) {
+        if (reversed.type() == Type.REVERSAL) {
+            throw new IllegalArgumentException("a reversal cannot be reversed: " + reversedId);
+        }
         return new LedgerTransaction(
                 Type.REVERSAL, reason, creator, reversed.credit(), reversed.debit(), reversed.amount(), reversedId);
     }
