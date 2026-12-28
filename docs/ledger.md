@@ -38,6 +38,9 @@ the back office.
 
 - A transaction has one debit line and one credit line of the same amount, on
   two different accounts. Both are written, or neither is.
+- The type of a transaction decides the sides, and swapped accounts are refused.
+  A deposit debits the bank's cash and credits the customer. A payment debits
+  the customer and credits the merchant.
 - A transaction records when it happened, its type, the reason and who created
   it, so that a balance change can be explained later.
 - Lines are only added, never changed or deleted. A mistake is corrected by a
