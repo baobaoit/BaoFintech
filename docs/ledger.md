@@ -82,7 +82,8 @@ date by the time the lines are written.
 |---|---|
 | `Account` | How debits and credits change its balance |
 | `LedgerTransaction` | What makes a transaction valid |
-| `LedgerRepository` | All SQL, through `JdbcClient` |
+| `LedgerRepository` | An interface: what the ledger needs from storage |
+| `JdbcLedgerRepository` | All SQL, through `JdbcClient` |
 | `LedgerService` | The flow and its database transaction |
 
 The rules can then be tested without a database. An account never loads its
