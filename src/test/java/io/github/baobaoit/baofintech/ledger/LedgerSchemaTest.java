@@ -1,6 +1,7 @@
 package io.github.baobaoit.baofintech.ledger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.baobaoit.baofintech.PostgresTestConfiguration;
@@ -15,13 +16,14 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The database itself must refuse bad lines, even when the Java code has a bug. */
+/** The database itself must refuse bad rows, even when the Java code has a bug. */
 @SpringBootTest
 @Import(PostgresTestConfiguration.class)
 @Transactional
 class LedgerSchemaTest {
 
     private static final long UNKNOWN_ID = -1;
+    private static final Long REFUSED = null;
 
     @Autowired
     JdbcClient jdbc;
@@ -79,6 +81,25 @@ class LedgerSchemaTest {
         assertRefused("ledger_line_transaction_fk", () -> insertLine(UNKNOWN_ID, cash, "DEBIT", 100_000));
     }
 
+    @Test
+    void refusesTheSameCodeFromTheSameSender() {
+        insertCode("teller-1", "A1", deposit);
+
+        assertRefused("processed_code_pk", () -> insertCode("teller-1", "A1", REFUSED));
+    }
+
+    @Test
+    void acceptsTheSameCodeFromAnotherSender() {
+        insertCode("teller-1", "A1", deposit);
+
+        assertThatCode(() -> insertCode("teller-2", "A1", REFUSED)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void refusesACodeWithAnUnknownTransaction() {
+        assertRefused("processed_code_transaction_fk", () -> insertCode("teller-1", "A1", UNKNOWN_ID));
+    }
+
     private long insertAccount(String type) {
         return jdbc.sql("INSERT INTO account (type) VALUES (?) RETURNING id")
                 .param(type).query(Long.class).single();
@@ -87,6 +108,15 @@ class LedgerSchemaTest {
     private void insertLine(long transactionId, long accountId, String side, long amount) {
         jdbc.sql("INSERT INTO ledger_line (transaction_id, account_id, side, amount) VALUES (?, ?, ?, ?)")
                 .params(transactionId, accountId, side, amount).update();
+    }
+
+    private void insertCode(String senderId, String code, Long transactionId) {
+        jdbc.sql("""
+                        INSERT INTO processed_code
+                            (sender_id, code, type, debit_account_id, credit_account_id, amount, transaction_id)
+                        VALUES (?, ?, 'DEPOSIT', ?, ?, 100000, ?)
+                        """)
+                .params(senderId, code, cash, customer, transactionId).update();
     }
 
     private static void assertRefused(String constraint, Runnable insert) {
