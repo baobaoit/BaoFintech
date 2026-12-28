@@ -149,6 +149,14 @@ The key is the sender id and the code. The row keeps the type, both accounts and
 the amount, which are the content that a resend is compared with. An empty
 transaction id means the request was refused.
 
+| Two requests save one code at once | Why it was or was not chosen |
+|---|---|
+| `ON CONFLICT DO NOTHING` | Chosen: the second writes no row, and the ledger decides what that means |
+| Catch the duplicate key error | Rejected: PostgreSQL refuses every later statement in that transaction, so the first answer could not be read |
+
+The second request may have written its lines by then, so it must be rolled
+back.
+
 ## Assumptions
 
 - VND only, stored as whole numbers.
