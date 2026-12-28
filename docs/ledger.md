@@ -74,6 +74,9 @@ the rule about never going below zero does not apply to it.
 Both checks happen after step 2. A check made before waiting could be out of
 date by the time the lines are written.
 
+A deposit locks no account, so it writes the code before the lines instead of
+checking for it.
+
 ## Decisions
 
 ### Model: business rules live in domain objects
@@ -154,8 +157,19 @@ transaction id means the request was refused.
 | `ON CONFLICT DO NOTHING` | Chosen: the second writes no row, and the ledger decides what that means |
 | Catch the duplicate key error | Rejected: PostgreSQL refuses every later statement in that transaction, so the first answer could not be read |
 
-The second request may have written its lines by then, so it must be rolled
-back.
+A payment may have written its lines by then, so it must be rolled back.
+
+### Deposits: save the code before the money
+
+| Option | Why it was or was not chosen |
+|---|---|
+| Save the code, then the lines | Chosen: a repeat waits at the code, has written nothing, and returns the first result |
+| Save the code last, as payments do | Rejected: a repeat has already written its lines, so it can only fail |
+| Lock the customer | Rejected: a deposit would wait for the customer's payments |
+
+The code is saved without a transaction id, which is filled in before the
+database transaction ends. Nobody else sees the empty id, which would mean
+refused.
 
 ## Assumptions
 
@@ -178,6 +192,6 @@ back.
 |---|---|---|---|
 | 1 | Accounts, debit and credit lines, balance by adding up lines | A failure between the two lines leaves neither | Done |
 | 2 | Refuse when money is short, lock the account | Two payments of 80,000 on 100,000 at once: only one succeeds | Done |
-| 3 | Process each code once | The same code sent twice debits once | In progress |
+| 3 | Process each code once | The same code sent twice moves the money once | Done |
 | 4 | Reversal | A wrong debit of 500,000 is reversed and the balance is restored; a second reversal is refused | To do |
 | 5 | Measure with 1 million lines, then store the balance | Numbers before and after, and the stored balance equals the sum of lines | To do |
