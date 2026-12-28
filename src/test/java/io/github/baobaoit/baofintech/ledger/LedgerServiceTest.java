@@ -9,6 +9,7 @@ import io.github.baobaoit.baofintech.PostgresTestConfiguration;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -88,13 +89,7 @@ class LedgerServiceTest {
     void acceptsOnlyOneOfTwoPaymentsAtTheSameTime() {
         ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
 
-        // Blocks writing but not reading, so both payments are under way before either can finish.
-        List<CompletableFuture<PaymentResult>> payments = transaction.execute(status -> {
-            jdbc.sql("LOCK TABLE ledger_transaction IN SHARE MODE").update();
-            var started = List.of(payInBackground("A1", 80_000), payInBackground("A2", 80_000));
-            await().until(() -> countWaitingForLocks() == 2);
-            return started;
-        });
+        var payments = startTogether(() -> pay("A1", 80_000), () -> pay("A2", 80_000));
         List<PaymentResult> results = payments.stream().map(CompletableFuture::join).toList();
 
         assertThat(ledger.balanceOf(customer)).isEqualTo(20_000);
@@ -182,8 +177,15 @@ class LedgerServiceTest {
                 new TransactionCode("terminal-1", code), customer, merchant, amount, "Coffee", "terminal-1");
     }
 
-    private CompletableFuture<PaymentResult> payInBackground(String code, long amount) {
-        return CompletableFuture.supplyAsync(() -> pay(code, amount));
+    // Blocks writing but not reading, so both payments are under way before either can finish.
+    private List<CompletableFuture<PaymentResult>> startTogether(
+            Supplier<PaymentResult> first, Supplier<PaymentResult> second) {
+        return transaction.execute(status -> {
+            jdbc.sql("LOCK TABLE ledger_transaction IN SHARE MODE").update();
+            var started = List.of(CompletableFuture.supplyAsync(first), CompletableFuture.supplyAsync(second));
+            await().until(() -> countWaitingForLocks() == 2);
+            return started;
+        });
     }
 
     private long countWaitingForLocks() {
