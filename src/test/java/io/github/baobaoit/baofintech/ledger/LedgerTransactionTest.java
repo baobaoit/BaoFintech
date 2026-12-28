@@ -10,8 +10,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class LedgerTransactionTest {
 
-    private static final long CUSTOMER = 1;
-    private static final long MERCHANT = 2;
+    private static final Account CUSTOMER = new Account(1, Account.Type.CUSTOMER);
+    private static final Account MERCHANT = new Account(2, Account.Type.MERCHANT);
+    private static final Account CASH = new Account(3, Account.Type.BANK_CASH);
 
     @ParameterizedTest
     @ValueSource(longs = {0, -1})

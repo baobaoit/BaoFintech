@@ -9,8 +9,8 @@ public record LedgerTransaction(
         Type type,
         String reason,
         String createdBy,
-        long debitAccountId,
-        long creditAccountId,
+        Account debit,
+        Account credit,
         long amount) {
 
     /** Stored by name. A new value also needs a migration of {@code ledger_transaction_type_known}. */
@@ -22,8 +22,8 @@ public record LedgerTransaction(
     public LedgerTransaction {
         requireText(reason, "reason");
         requireText(createdBy, "createdBy");
-        if (debitAccountId == creditAccountId) {
-            throw new IllegalArgumentException("debit and credit use the same account: " + debitAccountId);
+        if (debit.id() == credit.id()) {
+            throw new IllegalArgumentException("debit and credit use the same account: " + debit.id());
         }
         if (amount <= 0) {
             throw new IllegalArgumentException("amount must be greater than zero: " + amount);
