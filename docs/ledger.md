@@ -132,8 +132,8 @@ same balance.
 
 The primary key on sender id and transaction code is the last line of defence
 against processing a code twice. This matters most for deposits, which take no
-lock, and for one code sent for two customers, whose locks do not meet. A unique constraint on the reversal link does the same for
-reversals.
+lock, and for one code sent for two customers, whose locks do not meet. A unique
+constraint on the reversal link does the same for reversals.
 
 ### Processed codes: a table of their own
 
