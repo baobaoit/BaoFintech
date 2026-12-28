@@ -75,7 +75,7 @@ class LedgerServiceTest {
     }
 
     @Test
-    void refusesPaymentAboveTheBalanceAndWritesNothing() {
+    void refusesPaymentAboveTheBalanceAndMovesNoMoney() {
         ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
 
         PaymentResult result = pay("A1", 120_000);
@@ -119,6 +119,21 @@ class LedgerServiceTest {
 
         assertThat(pay("A1", 120_000)).isEqualTo(new PaymentResult.Refused());
         assertThat(ledger.balanceOf(customer)).isEqualTo(150_000);
+    }
+
+    @Test
+    void refusesACodeThatWasUsedForAnotherPayment() {
+        ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
+        pay("A1", 30_000);
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> pay("A1", 50_000))
+                .withMessage("code A1 of terminal-1 was already used for a different request");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> ledger.payment(new TransactionCode("terminal-1", "A1"), customer,
+                        insertAccount("MERCHANT"), 30_000, "Coffee", "terminal-1"))
+                .withMessageContaining("already used");
+        assertThat(ledger.balanceOf(customer)).isEqualTo(70_000);
     }
 
     @Test

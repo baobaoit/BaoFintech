@@ -17,6 +17,10 @@ record ProcessedCode(
                 asked.type(), asked.debit().id(), asked.credit().id(), asked.amount(), transactionId);
     }
 
+    boolean isFor(LedgerTransaction asked) {
+        return equals(of(asked, transactionId));
+    }
+
     PaymentResult paymentResult() {
         return transactionId == null ? new PaymentResult.Refused() : new PaymentResult.Accepted(transactionId);
     }

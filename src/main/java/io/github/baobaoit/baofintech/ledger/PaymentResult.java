@@ -11,7 +11,7 @@ public sealed interface PaymentResult {
     record Accepted(long transactionId) implements PaymentResult {
     }
 
-    /** The customer did not hold enough money, and nothing was written. */
+    /** The customer did not hold enough money, and no money moved. */
     record Refused() implements PaymentResult {
     }
 }
