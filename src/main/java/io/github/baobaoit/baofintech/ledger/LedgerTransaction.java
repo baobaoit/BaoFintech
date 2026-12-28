@@ -15,8 +15,16 @@ public record LedgerTransaction(
 
     /** Stored by name. A new value also needs a migration of {@code ledger_transaction_type_known}. */
     public enum Type {
-        DEPOSIT,
-        PAYMENT
+        DEPOSIT(Account.Type.BANK_CASH, Account.Type.CUSTOMER),
+        PAYMENT(Account.Type.CUSTOMER, Account.Type.MERCHANT);
+
+        private final Account.Type debit;
+        private final Account.Type credit;
+
+        Type(Account.Type debit, Account.Type credit) {
+            this.debit = debit;
+            this.credit = credit;
+        }
     }
 
     public LedgerTransaction {
@@ -24,6 +32,10 @@ public record LedgerTransaction(
         requireText(createdBy, "createdBy");
         if (debit.id() == credit.id()) {
             throw new IllegalArgumentException("debit and credit use the same account: " + debit.id());
+        }
+        if (debit.type() != type.debit || credit.type() != type.credit) {
+            throw new IllegalArgumentException("%s must debit %s and credit %s, not debit %s and credit %s"
+                    .formatted(type, type.debit, type.credit, debit.type(), credit.type()));
         }
         if (amount <= 0) {
             throw new IllegalArgumentException("amount must be greater than zero: " + amount);

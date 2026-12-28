@@ -31,6 +31,16 @@ class LedgerTransactionTest {
         assertThat(payment.credit()).isEqualTo(MERCHANT);
     }
 
+    @Test
+    void refusesSwappedAccounts() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> LedgerTransaction.deposit(CUSTOMER, CASH, 100_000, "Counter", "teller-1"))
+                .withMessage("DEPOSIT must debit BANK_CASH and credit CUSTOMER, not debit CUSTOMER and credit BANK_CASH");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> LedgerTransaction.payment(MERCHANT, CUSTOMER, 30_000, "Coffee", "terminal-1"))
+                .withMessageStartingWith("PAYMENT must debit CUSTOMER and credit MERCHANT");
+    }
+
     @ParameterizedTest
     @ValueSource(longs = {0, -1})
     void refusesAmountThatIsNotPositive(long amount) {
