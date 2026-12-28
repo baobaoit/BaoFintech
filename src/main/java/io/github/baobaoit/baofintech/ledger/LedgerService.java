@@ -5,8 +5,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Balances are not checked yet, and calling a method twice moves the money twice.
- *
- * <p>{@code @Transactional} is on the class, so a new method cannot forget it.
+ * {@code @Transactional} is on the class, so a new method cannot forget it.
  */
 @Service
 @Transactional

@@ -68,7 +68,7 @@ class LedgerServiceTest {
                 .isThrownBy(() -> ledger.deposit(cash, UNKNOWN_ID, 100_000, "Counter", "teller-1"))
                 .withMessage("account does not exist: -1");
 
-        assertThat(countRows()).isEqualTo(new RowCounts(0, 0));
+        assertThat(countRows()).isEqualTo("transactions=0, lines=0");
     }
 
     @Test
@@ -78,26 +78,20 @@ class LedgerServiceTest {
             assertThatExceptionOfType(DataIntegrityViolationException.class)
                     .isThrownBy(() -> ledger.deposit(cash, customer, 100_000, "Counter", "teller-1"))
                     .withMessageContaining("test_no_credit");
-
-            assertThat(countRows()).isEqualTo(new RowCounts(0, 0));
+            assertThat(countRows()).isEqualTo("transactions=0, lines=0");
         } finally {
             jdbc.sql("ALTER TABLE ledger_line DROP CONSTRAINT test_no_credit").update();
         }
     }
 
     private long insertAccount(String type) {
-        return jdbc.sql("INSERT INTO account (type) VALUES (?) RETURNING id")
-                .param(type).query(Long.class).single();
+        return jdbc.sql("INSERT INTO account (type) VALUES (?) RETURNING id").param(type).query(Long.class).single();
     }
 
-    private RowCounts countRows() {
+    private String countRows() {
         return jdbc.sql("""
-                        SELECT (SELECT count(*) FROM ledger_transaction) AS transactions,
-                               (SELECT count(*) FROM ledger_line) AS lines
-                        """)
-                .query(RowCounts.class).single();
-    }
-
-    record RowCounts(long transactions, long lines) {
+                        SELECT format('transactions=%s, lines=%s',
+                                      (SELECT count(*) FROM ledger_transaction), (SELECT count(*) FROM ledger_line))
+                        """).query(String.class).single();
     }
 }
