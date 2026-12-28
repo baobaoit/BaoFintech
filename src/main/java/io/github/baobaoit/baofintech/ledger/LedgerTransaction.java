@@ -67,7 +67,7 @@ record LedgerTransaction(
         return debitBalance >= amount;
     }
 
-    private static void requireText(String value, String name) {
+    static void requireText(String value, String name) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(name + " is required");
         }
