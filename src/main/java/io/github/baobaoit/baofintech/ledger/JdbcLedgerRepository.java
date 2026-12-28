@@ -57,15 +57,16 @@ class JdbcLedgerRepository implements LedgerRepository {
     }
 
     @Override
-    public void saveCode(TransactionCode code, ProcessedCode processed) {
-        jdbc.sql("""
+    public boolean saveCode(TransactionCode code, ProcessedCode processed) {
+        return jdbc.sql("""
                         INSERT INTO processed_code
                             (sender_id, code, type, debit_account_id, credit_account_id, amount, transaction_id)
                         VALUES (?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT (sender_id, code) DO NOTHING
                         """)
                 .params(code.senderId(), code.value(), processed.type().name(), processed.debitAccountId(),
                         processed.creditAccountId(), processed.amount(), processed.transactionId())
-                .update();
+                .update() == 1;
     }
 
     private Account readAccount(String sql, long id) {
