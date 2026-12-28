@@ -1,46 +1,13 @@
 package io.github.baobaoit.baofintech.ledger;
 
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.stereotype.Repository;
+/** What the ledger needs from storage, without saying how it is stored. */
+interface LedgerRepository {
 
-@Repository
-class LedgerRepository {
+    /** @throws IllegalArgumentException if the account does not exist */
+    Account findAccount(long id);
 
-    private final JdbcClient jdbc;
+    long balanceOf(Account account);
 
-    LedgerRepository(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
-
-    Account findAccount(long id) {
-        return jdbc.sql("SELECT id, type FROM account WHERE id = ?")
-                .param(id).query(Account.class).optional()
-                .orElseThrow(() -> new IllegalArgumentException("account does not exist: " + id));
-    }
-
-    /** Reads every line of the account, so it gets slower as lines accumulate. */
-    long balanceOf(Account account) {
-        return jdbc.sql("""
-                        SELECT coalesce(sum(amount) FILTER (WHERE side = 'DEBIT'), 0) AS debits,
-                               coalesce(sum(amount) FILTER (WHERE side = 'CREDIT'), 0) AS credits
-                        FROM ledger_line WHERE account_id = ?
-                        """)
-                .param(account.id())
-                .query((row, number) -> account.balance(row.getLong("debits"), row.getLong("credits")))
-                .single();
-    }
-
-    long save(LedgerTransaction transaction) {
-        long id = jdbc.sql("INSERT INTO ledger_transaction (type, reason, created_by) VALUES (?, ?, ?) RETURNING id")
-                .params(transaction.type().name(), transaction.reason(), transaction.createdBy())
-                .query(Long.class).single();
-        insertLine(id, transaction.debit(), "DEBIT", transaction.amount());
-        insertLine(id, transaction.credit(), "CREDIT", transaction.amount());
-        return id;
-    }
-
-    private void insertLine(long transactionId, Account account, String side, long amount) {
-        jdbc.sql("INSERT INTO ledger_line (transaction_id, account_id, side, amount) VALUES (?, ?, ?, ?)")
-                .params(transactionId, account.id(), side, amount).update();
-    }
+    /** Returns the id of the saved transaction. */
+    long save(LedgerTransaction transaction);
 }
