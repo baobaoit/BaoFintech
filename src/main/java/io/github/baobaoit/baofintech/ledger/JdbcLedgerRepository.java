@@ -14,9 +14,13 @@ class JdbcLedgerRepository implements LedgerRepository {
 
     @Override
     public Account findAccount(long id) {
-        return jdbc.sql("SELECT id, type FROM account WHERE id = ?")
-                .param(id).query(Account.class).optional()
-                .orElseThrow(() -> new IllegalArgumentException("account does not exist: " + id));
+        return readAccount("SELECT id, type FROM account WHERE id = ?", id);
+    }
+
+    // FOR UPDATE would also make deposits wait: their lines check the account through a foreign key.
+    @Override
+    public Account lockAccount(long id) {
+        return readAccount("SELECT id, type FROM account WHERE id = ? FOR NO KEY UPDATE", id);
     }
 
     // Reads every line of the account, so it gets slower as lines accumulate.
@@ -40,6 +44,11 @@ class JdbcLedgerRepository implements LedgerRepository {
         insertLine(id, transaction.debit(), "DEBIT", transaction.amount());
         insertLine(id, transaction.credit(), "CREDIT", transaction.amount());
         return id;
+    }
+
+    private Account readAccount(String sql, long id) {
+        return jdbc.sql(sql).param(id).query(Account.class).optional()
+                .orElseThrow(() -> new IllegalArgumentException("account does not exist: " + id));
     }
 
     private void insertLine(long transactionId, Account account, String side, long amount) {

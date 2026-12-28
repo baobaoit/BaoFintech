@@ -40,8 +40,8 @@ public class LedgerService {
     /**
      * Moves money from a customer to a merchant, unless the customer holds less than the amount.
      *
-     * <p>Calling this twice moves the money twice. The account is not locked yet, so payments at the
-     * same time can spend more than the balance.
+     * <p>Calling this twice moves the money twice. Payments from the same customer wait for each
+     * other, so together they cannot spend more than the balance.
      *
      * @param customerId the account that pays
      * @param merchantId the account that receives the money
@@ -53,7 +53,7 @@ public class LedgerService {
      *     is not greater than zero, or the reason or creator is blank
      */
     public PaymentResult payment(long customerId, long merchantId, long amount, String reason, String createdBy) {
-        Account customer = repository.findAccount(customerId);
+        Account customer = repository.lockAccount(customerId);
         Account merchant = repository.findAccount(merchantId);
         LedgerTransaction payment = LedgerTransaction.payment(customer, merchant, amount, reason, createdBy);
         if (!payment.isCoveredBy(repository.balanceOf(customer))) {

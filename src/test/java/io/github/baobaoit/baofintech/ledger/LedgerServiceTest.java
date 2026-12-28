@@ -3,8 +3,12 @@ package io.github.baobaoit.baofintech.ledger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.awaitility.Awaitility.await;
 
 import io.github.baobaoit.baofintech.PostgresTestConfiguration;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +16,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Not {@code @Transactional} on purpose: the service would join the transaction of the test, and a
@@ -28,6 +33,9 @@ class LedgerServiceTest {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    TransactionTemplate transaction;
 
     long cash;
     long customer;
@@ -77,6 +85,38 @@ class LedgerServiceTest {
     }
 
     @Test
+    void acceptsOnlyOneOfTwoPaymentsAtTheSameTime() {
+        ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
+
+        // Blocks writing but not reading, so both payments are under way before either can finish.
+        List<CompletableFuture<PaymentResult>> payments = transaction.execute(status -> {
+            jdbc.sql("LOCK TABLE ledger_transaction IN SHARE MODE").update();
+            var started = List.of(payInBackground(80_000), payInBackground(80_000));
+            await().until(() -> countWaitingForLocks() == 2);
+            return started;
+        });
+        List<PaymentResult> results = payments.stream().map(CompletableFuture::join).toList();
+
+        assertThat(ledger.balanceOf(customer)).isEqualTo(20_000);
+        assertThat(results).containsOnlyOnce(new PaymentResult.Refused());
+    }
+
+    @Test
+    void depositDoesNotWaitForAPaymentOfTheSameCustomer() {
+        ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
+
+        transaction.executeWithoutResult(status -> {
+            ledger.payment(customer, merchant, 30_000, "Coffee", "terminal-1");
+            var deposit = CompletableFuture.supplyAsync(
+                    () -> ledger.deposit(cash, customer, 50_000, "Counter", "teller-2"));
+
+            assertThat(deposit).succeedsWithin(Duration.ofSeconds(5));
+        });
+
+        assertThat(ledger.balanceOf(customer)).isEqualTo(120_000);
+    }
+
+    @Test
     void refusesUnknownAccountAndWritesNothing() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> ledger.deposit(cash, UNKNOWN_ID, 100_000, "Counter", "teller-1"))
@@ -100,6 +140,15 @@ class LedgerServiceTest {
 
     private long insertAccount(String type) {
         return jdbc.sql("INSERT INTO account (type) VALUES (?) RETURNING id").param(type).query(Long.class).single();
+    }
+
+    private CompletableFuture<PaymentResult> payInBackground(long amount) {
+        return CompletableFuture.supplyAsync(
+                () -> ledger.payment(customer, merchant, amount, "Phone", "terminal-1"));
+    }
+
+    private long countWaitingForLocks() {
+        return jdbc.sql("SELECT count(*) FROM pg_locks WHERE NOT granted").query(Long.class).single();
     }
 
     private String countRows() {
