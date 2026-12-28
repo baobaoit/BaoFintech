@@ -57,6 +57,26 @@ class LedgerServiceTest {
     }
 
     @Test
+    void acceptsPaymentOfTheWholeBalance() {
+        long deposit = ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
+
+        PaymentResult result = ledger.payment(customer, merchant, 100_000, "Phone", "terminal-1");
+
+        assertThat(result).isEqualTo(new PaymentResult.Accepted(deposit + 1));
+        assertThat(ledger.balanceOf(customer)).isZero();
+    }
+
+    @Test
+    void refusesPaymentAboveTheBalanceAndWritesNothing() {
+        ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
+
+        PaymentResult result = ledger.payment(customer, merchant, 120_000, "Phone", "terminal-1");
+
+        assertThat(result).isEqualTo(new PaymentResult.Refused());
+        assertThat(countRows()).isEqualTo("transactions=1, lines=2");
+    }
+
+    @Test
     void refusesUnknownAccountAndWritesNothing() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> ledger.deposit(cash, UNKNOWN_ID, 100_000, "Counter", "teller-1"))

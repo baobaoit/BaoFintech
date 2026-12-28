@@ -38,23 +38,28 @@ public class LedgerService {
     }
 
     /**
-     * Moves money from a customer to a merchant.
+     * Moves money from a customer to a merchant, unless the customer holds less than the amount.
      *
-     * <p>The balance is not checked yet, and calling this twice moves the money twice.
+     * <p>Calling this twice moves the money twice. The account is not locked yet, so payments at the
+     * same time can spend more than the balance.
      *
      * @param customerId the account that pays
      * @param merchantId the account that receives the money
      * @param amount whole VND, greater than zero
      * @param reason why the money moves
      * @param createdBy who or what asked for it
-     * @return the id of the new transaction
+     * @return accepted with the id of the new transaction, or refused when nothing was written
      * @throws IllegalArgumentException if an account does not exist or has the wrong type, the amount
      *     is not greater than zero, or the reason or creator is blank
      */
-    public long payment(long customerId, long merchantId, long amount, String reason, String createdBy) {
+    public PaymentResult payment(long customerId, long merchantId, long amount, String reason, String createdBy) {
         Account customer = repository.findAccount(customerId);
         Account merchant = repository.findAccount(merchantId);
-        return repository.save(LedgerTransaction.payment(customer, merchant, amount, reason, createdBy));
+        LedgerTransaction payment = LedgerTransaction.payment(customer, merchant, amount, reason, createdBy);
+        if (!payment.isCoveredBy(repository.balanceOf(customer))) {
+            return new PaymentResult.Refused();
+        }
+        return new PaymentResult.Accepted(repository.save(payment));
     }
 
     /**

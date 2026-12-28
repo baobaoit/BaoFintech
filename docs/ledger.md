@@ -81,7 +81,8 @@ date by the time the lines are written.
 | Class | Responsibility |
 |---|---|
 | `Account` | How debits and credits change its balance |
-| `LedgerTransaction` | What makes a transaction valid |
+| `LedgerTransaction` | What makes a transaction valid, and whether a balance covers it |
+| `PaymentResult` | The answer to a payment: accepted or refused |
 | `LedgerRepository` | An interface: what the ledger needs from storage |
 | `JdbcLedgerRepository` | All SQL, through `JdbcClient` |
 | `LedgerService` | The flow and its database transaction |
@@ -89,6 +90,15 @@ date by the time the lines are written.
 The rules can then be tested without a database. An account never loads its
 lines, because one with a million lines would be slow. JPA is not used: lines
 are only added, so tracking changes to objects brings nothing.
+
+### Refusal: a returned result, not an exception
+
+| Option | Why it was or was not chosen |
+|---|---|
+| Return a result | Chosen: a shortage is normal, and a refusal can be saved with its code |
+| Throw an exception | Rejected: it rolls back by default, and the saved refusal would be lost |
+
+A wrong request, such as an unknown account, is still an exception.
 
 ### Balance: add up the lines first, store it later
 
@@ -141,7 +151,7 @@ reversals.
 | # | Slice | Proof | Status |
 |---|---|---|---|
 | 1 | Accounts, debit and credit lines, balance by adding up lines | A failure between the two lines leaves neither | Done |
-| 2 | Refuse when money is short, lock the account | Two payments of 80,000 on 100,000 at once: only one succeeds | To do |
+| 2 | Refuse when money is short, lock the account | Two payments of 80,000 on 100,000 at once: only one succeeds | In progress: refuses, but does not lock yet |
 | 3 | Process each code once | The same code sent twice debits once | To do |
 | 4 | Reversal | A wrong debit of 500,000 is reversed and the balance is restored; a second reversal is refused | To do |
 | 5 | Measure with 1 million lines, then store the balance | Numbers before and after, and the stored balance equals the sum of lines | To do |

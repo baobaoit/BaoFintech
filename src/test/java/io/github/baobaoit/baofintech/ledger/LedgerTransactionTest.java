@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -71,5 +72,13 @@ class LedgerTransactionTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> LedgerTransaction.payment(CUSTOMER, CUSTOMER, 30_000, "Coffee", "terminal-1"))
                 .withMessageContaining("same account");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"99999, false", "100000, true", "100001, true"})
+    void isCoveredWhenTheDebitedAccountHoldsAtLeastTheAmount(long balance, boolean covered) {
+        LedgerTransaction payment = LedgerTransaction.payment(CUSTOMER, MERCHANT, 100_000, "Phone", "terminal-1");
+
+        assertThat(payment.isCoveredBy(balance)).isEqualTo(covered);
     }
 }
