@@ -73,6 +73,12 @@ class JdbcLedgerRepository implements LedgerRepository {
     }
 
     @Override
+    public boolean isReversed(long transactionId) {
+        return jdbc.sql("SELECT EXISTS (SELECT FROM ledger_transaction WHERE reversed_transaction_id = ?)")
+                .param(transactionId).query(Boolean.class).single();
+    }
+
+    @Override
     public Optional<ProcessedCode> findCode(TransactionCode code) {
         return jdbc.sql("""
                         SELECT type, debit_account_id, credit_account_id, amount,

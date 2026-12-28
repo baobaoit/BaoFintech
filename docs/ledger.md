@@ -87,7 +87,7 @@ checking for it.
 |---|---|
 | `Account` | How debits and credits change its balance |
 | `LedgerTransaction` | What makes a transaction valid, and whether a balance covers it |
-| `PaymentResult` | The answer to a payment: accepted or refused |
+| `PaymentResult` | The answer to a payment or a reversal: accepted or refused |
 | `TransactionCode` | The sender id and code that name one request |
 | `RequestInfo` | What every request brings: its code, a `Reason` and a `Creator` |
 | `AccountId`, `Amount` | Which account, and how much money moves, always above zero |
@@ -213,5 +213,5 @@ payment does.
 | 1 | Accounts, debit and credit lines, balance by adding up lines | A failure between the two lines leaves neither | Done |
 | 2 | Refuse when money is short, lock the account | Two payments of 80,000 on 100,000 at once: only one succeeds | Done |
 | 3 | Process each code once | The same code sent twice moves the money once | Done |
-| 4 | Reversal | A wrong debit of 500,000 is reversed and the balance is restored; a second reversal is refused | In progress |
+| 4 | Reversal | A wrong debit of 500,000 is reversed and the balance is restored; a second reversal is refused | Done |
 | 5 | Measure with 1 million lines, then store the balance | Numbers before and after, and the stored balance equals the sum of lines | To do |

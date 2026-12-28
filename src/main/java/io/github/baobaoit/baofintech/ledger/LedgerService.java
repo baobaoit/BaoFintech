@@ -78,7 +78,8 @@ public class LedgerService {
      * @param request the code, reason and creator
      * @param transactionId the transaction to reverse
      * @return accepted with the id of the new transaction, or refused when no money moved
-     * @throws IllegalArgumentException if the transaction does not exist or is a reversal itself, or the code was already used for a different request
+     * @throws IllegalArgumentException if the transaction does not exist, is already reversed or is a
+     *     reversal itself, or the code was already used for a different request
      */
     public PaymentResult reverse(RequestInfo request, long transactionId) {
         LedgerTransaction reversed = repository.findTransaction(transactionId);
@@ -97,6 +98,9 @@ public class LedgerService {
     }
 
     private ProcessedCode process(TransactionCode code, LedgerTransaction asked) {
+        if (asked.reversedId() != null && repository.isReversed(asked.reversedId())) {
+            throw new IllegalArgumentException("transaction " + asked.reversedId() + " was already reversed");
+        }
         boolean covered = asked.isCoveredBy(repository.balanceOf(asked.debit()));
         ProcessedCode processed = ProcessedCode.of(asked, covered ? repository.save(asked) : null);
         // A repeat waits for the lock of the debited account, so only a different request gets here.

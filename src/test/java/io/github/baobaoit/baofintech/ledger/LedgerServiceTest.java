@@ -261,6 +261,16 @@ class LedgerServiceTest {
     }
 
     @Test
+    void refusesToReverseTheSameTransactionTwice() {
+        long deposit = deposit("B1", 100_000);
+        reverse("R1", deposit);
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> reverse("R2", deposit))
+                .withMessage("transaction " + deposit + " was already reversed");
+    }
+
+    @Test
     void refusesToReverseASavedReversal() {
         long reversal = ((PaymentResult.Accepted) reverse("R1", deposit("B1", 100_000))).transactionId();
 
@@ -286,6 +296,20 @@ class LedgerServiceTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> reverse("R1", -1))
                 .withMessage("transaction does not exist: -1");
+    }
+
+    @Test
+    void twoPeopleReversingAtTheSameTimeMoveTheMoneyOnce() {
+        long deposit = deposit("B1", 100_000);
+        deposit("B2", 100_000);
+
+        List<CompletableFuture<PaymentResult>> reversals =
+                startTogether(() -> reverse("R1", deposit), () -> reverse("R2", deposit));
+        List<String> outcomes = reversals.stream().map(reversal -> reversal.handle((result, error) ->
+                error == null ? "moved" : error.getCause().getMessage()).join()).toList();
+
+        assertThat(outcomes).containsExactlyInAnyOrder("moved", "transaction " + deposit + " was already reversed");
+        assertThat(ledger.balanceOf(customer)).isEqualTo(100_000);
     }
 
     private AccountId insertAccount(String type) {
