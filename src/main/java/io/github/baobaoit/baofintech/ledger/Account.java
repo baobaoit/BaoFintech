@@ -9,6 +9,9 @@ public record Account(long id, Type type) {
     }
 
     public long balance(long totalDebits, long totalCredits) {
-        return totalDebits - totalCredits;
+        return switch (type) {
+            case BANK_CASH -> totalDebits - totalCredits;
+            case CUSTOMER, MERCHANT -> totalCredits - totalDebits;
+        };
     }
 }
