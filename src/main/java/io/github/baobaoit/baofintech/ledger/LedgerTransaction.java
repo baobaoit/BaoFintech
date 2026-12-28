@@ -49,32 +49,31 @@ record LedgerTransaction(
         }
     }
 
-    static LedgerTransaction deposit(
-            Account bankCash, Account customer, Amount amount, Reason reason, Creator creator) {
-        return new LedgerTransaction(Type.DEPOSIT, reason, creator, bankCash, customer, amount, null);
+    static LedgerTransaction deposit(RequestInfo request, Account bankCash, Account customer, Amount amount) {
+        return new LedgerTransaction(
+                Type.DEPOSIT, request.reason(), request.creator(), bankCash, customer, amount, null);
     }
 
-    static LedgerTransaction payment(
-            Account customer, Account merchant, Amount amount, Reason reason, Creator creator) {
-        return new LedgerTransaction(Type.PAYMENT, reason, creator, customer, merchant, amount, null);
+    static LedgerTransaction payment(RequestInfo request, Account customer, Account merchant, Amount amount) {
+        return new LedgerTransaction(
+                Type.PAYMENT, request.reason(), request.creator(), customer, merchant, amount, null);
     }
 
     /**
      * Moves the money of an earlier transaction back.
      *
+     * @param request why it has to be reversed, and who or what asked for that
      * @param reversedId the id of the earlier transaction
      * @param reversed the earlier transaction, which gives the accounts and the amount
-     * @param reason why it has to be reversed
-     * @param creator who or what asked for the reversal
      * @return the same amount in the opposite direction
      * @throws IllegalArgumentException if the earlier transaction is a reversal itself
      */
-    static LedgerTransaction reversal(long reversedId, LedgerTransaction reversed, Reason reason, Creator creator) {
+    static LedgerTransaction reversal(RequestInfo request, long reversedId, LedgerTransaction reversed) {
         if (reversed.type() == Type.REVERSAL) {
             throw new IllegalArgumentException("a reversal cannot be reversed: " + reversedId);
         }
-        return new LedgerTransaction(
-                Type.REVERSAL, reason, creator, reversed.credit(), reversed.debit(), reversed.amount(), reversedId);
+        return new LedgerTransaction(Type.REVERSAL, request.reason(), request.creator(),
+                reversed.credit(), reversed.debit(), reversed.amount(), reversedId);
     }
 
     /**

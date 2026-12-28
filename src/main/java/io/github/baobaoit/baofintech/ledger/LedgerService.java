@@ -35,8 +35,7 @@ public class LedgerService {
         TransactionCode code = request.code();
         Account bankCash = repository.findAccount(bankCashId);
         Account customer = repository.findAccount(customerId);
-        LedgerTransaction deposit =
-                LedgerTransaction.deposit(bankCash, customer, amount, request.reason(), request.creator());
+        LedgerTransaction deposit = LedgerTransaction.deposit(request, bankCash, customer, amount);
         // No account is locked here. Saving the code first makes a repeat wait before it moves any money.
         if (!repository.saveCode(code, ProcessedCode.of(deposit, null))) {
             return repository.findCode(code).filter(first -> first.isFor(deposit))
@@ -66,8 +65,7 @@ public class LedgerService {
         TransactionCode code = request.code();
         Account customer = repository.lockAccount(customerId);
         Account merchant = repository.findAccount(merchantId);
-        LedgerTransaction payment =
-                LedgerTransaction.payment(customer, merchant, amount, request.reason(), request.creator());
+        LedgerTransaction payment = LedgerTransaction.payment(request, customer, merchant, amount);
         ProcessedCode processed = repository.findCode(code).orElseGet(() -> process(code, payment));
         if (!processed.isFor(payment)) {
             throw alreadyUsed(code);

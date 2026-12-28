@@ -15,10 +15,12 @@ class LedgerTransactionTest {
     private static final Amount AMOUNT = new Amount(100_000);
     private static final Reason REASON = new Reason("Coffee");
     private static final Creator CREATOR = new Creator("terminal-1");
+    private static final RequestInfo REQUEST =
+            new RequestInfo(new TransactionCode("terminal-1", "A1"), REASON, CREATOR);
 
     @Test
     void depositDebitsBankCashAndCreditsTheCustomer() {
-        LedgerTransaction deposit = LedgerTransaction.deposit(CASH, CUSTOMER, AMOUNT, REASON, CREATOR);
+        LedgerTransaction deposit = LedgerTransaction.deposit(REQUEST, CASH, CUSTOMER, AMOUNT);
 
         assertThat(deposit.debit()).isEqualTo(CASH);
         assertThat(deposit.credit()).isEqualTo(CUSTOMER);
@@ -26,7 +28,7 @@ class LedgerTransactionTest {
 
     @Test
     void paymentDebitsTheCustomerAndCreditsTheMerchant() {
-        LedgerTransaction payment = LedgerTransaction.payment(CUSTOMER, MERCHANT, AMOUNT, REASON, CREATOR);
+        LedgerTransaction payment = LedgerTransaction.payment(REQUEST, CUSTOMER, MERCHANT, AMOUNT);
 
         assertThat(payment.debit()).isEqualTo(CUSTOMER);
         assertThat(payment.credit()).isEqualTo(MERCHANT);
@@ -34,11 +36,12 @@ class LedgerTransactionTest {
 
     @Test
     void reversalOfAPaymentMovesTheMoneyBackToTheCustomer() {
-        LedgerTransaction payment = LedgerTransaction.payment(CUSTOMER, MERCHANT, AMOUNT, REASON, CREATOR);
+        LedgerTransaction payment = LedgerTransaction.payment(REQUEST, CUSTOMER, MERCHANT, AMOUNT);
         Reason mistake = new Reason("Wrong customer");
         Creator manager = new Creator("manager-1");
+        RequestInfo request = new RequestInfo(new TransactionCode("office", "R1"), mistake, manager);
 
-        LedgerTransaction reversal = LedgerTransaction.reversal(5, payment, mistake, manager);
+        LedgerTransaction reversal = LedgerTransaction.reversal(request, 5, payment);
 
         assertThat(reversal).isEqualTo(new LedgerTransaction(
                 LedgerTransaction.Type.REVERSAL, mistake, manager, MERCHANT, CUSTOMER, AMOUNT, 5L));
@@ -46,9 +49,9 @@ class LedgerTransactionTest {
 
     @Test
     void reversalOfADepositTakesTheMoneyFromTheCustomer() {
-        LedgerTransaction deposit = LedgerTransaction.deposit(CASH, CUSTOMER, AMOUNT, REASON, CREATOR);
+        LedgerTransaction deposit = LedgerTransaction.deposit(REQUEST, CASH, CUSTOMER, AMOUNT);
 
-        LedgerTransaction reversal = LedgerTransaction.reversal(5, deposit, REASON, CREATOR);
+        LedgerTransaction reversal = LedgerTransaction.reversal(REQUEST, 5, deposit);
 
         assertThat(reversal.debit()).isEqualTo(CUSTOMER);
         assertThat(reversal.credit()).isEqualTo(CASH);
@@ -56,11 +59,11 @@ class LedgerTransactionTest {
 
     @Test
     void refusesToReverseAReversal() {
-        LedgerTransaction payment = LedgerTransaction.payment(CUSTOMER, MERCHANT, AMOUNT, REASON, CREATOR);
-        LedgerTransaction reversal = LedgerTransaction.reversal(5, payment, REASON, CREATOR);
+        LedgerTransaction payment = LedgerTransaction.payment(REQUEST, CUSTOMER, MERCHANT, AMOUNT);
+        LedgerTransaction reversal = LedgerTransaction.reversal(REQUEST, 5, payment);
 
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> LedgerTransaction.reversal(6, reversal, REASON, CREATOR))
+                .isThrownBy(() -> LedgerTransaction.reversal(REQUEST, 6, reversal))
                 .withMessage("a reversal cannot be reversed: 6");
     }
 
@@ -79,10 +82,10 @@ class LedgerTransactionTest {
     @Test
     void refusesSwappedAccounts() {
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> LedgerTransaction.deposit(CUSTOMER, CASH, AMOUNT, REASON, CREATOR))
+                .isThrownBy(() -> LedgerTransaction.deposit(REQUEST, CUSTOMER, CASH, AMOUNT))
                 .withMessageStartingWith("DEPOSIT must debit BANK_CASH and credit CUSTOMER");
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> LedgerTransaction.payment(MERCHANT, CUSTOMER, AMOUNT, REASON, CREATOR))
+                .isThrownBy(() -> LedgerTransaction.payment(REQUEST, MERCHANT, CUSTOMER, AMOUNT))
                 .withMessageStartingWith("PAYMENT must debit CUSTOMER and credit MERCHANT");
     }
 
@@ -91,14 +94,14 @@ class LedgerTransactionTest {
         Account sameAccount = new Account(new AccountId(1), Account.Type.CUSTOMER);
 
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> LedgerTransaction.payment(CUSTOMER, sameAccount, AMOUNT, REASON, CREATOR))
+                .isThrownBy(() -> LedgerTransaction.payment(REQUEST, CUSTOMER, sameAccount, AMOUNT))
                 .withMessageContaining("same account");
     }
 
     @ParameterizedTest
     @CsvSource({"99999, false", "100000, true", "100001, true"})
     void isCoveredWhenTheDebitedAccountHoldsAtLeastTheAmount(long balance, boolean covered) {
-        LedgerTransaction payment = LedgerTransaction.payment(CUSTOMER, MERCHANT, AMOUNT, REASON, CREATOR);
+        LedgerTransaction payment = LedgerTransaction.payment(REQUEST, CUSTOMER, MERCHANT, AMOUNT);
 
         assertThat(payment.isCoveredBy(balance)).isEqualTo(covered);
     }
