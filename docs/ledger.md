@@ -50,6 +50,8 @@ the back office.
   amount from it. Each transaction can be reversed only once. The transaction
   code cannot prevent a second reversal, because two people would send two
   different codes.
+- A reversal cannot be reversed. After a wrong reversal, write the correct
+  transaction instead, so that nobody has to explain a chain of reversals.
 - Customer and merchant balances never go below zero. A transaction without
   enough money is refused and writes no lines.
 - The sender creates the transaction code before the first attempt and reuses it
@@ -156,8 +158,9 @@ constraint on the reversal link does the same for reversals.
 | Columns on `ledger_transaction` | Rejected: a refused code would leave no trace, so a resend after a deposit would move money |
 
 The key is the sender id and the code. The row keeps the type, both accounts and
-the amount, which are the content that a resend is compared with. An empty
-transaction id means the request was refused.
+the amount, which are the content that a resend is compared with. A reversal
+also keeps the transaction it reverses, because two transactions can have the
+same accounts and amount. An empty transaction id means the request was refused.
 
 | Two requests save one code at once | Why it was or was not chosen |
 |---|---|
@@ -177,6 +180,16 @@ A payment may have written its lines by then, so it must be rolled back.
 The code is saved without a transaction id, which is filled in before the
 database transaction ends. Nobody else sees the empty id, which would mean
 refused.
+
+### Second reversal: an exception, not a result
+
+| Option | Why it was or was not chosen |
+|---|---|
+| Throw an exception | Chosen: the request is wrong, and stays wrong however often it is sent |
+| Return a refusal | Rejected: it would look like a shortage, which can succeed later |
+
+A reversal locks the account that loses the money and checks its balance, as a
+payment does.
 
 ## Assumptions
 
@@ -200,5 +213,5 @@ refused.
 | 1 | Accounts, debit and credit lines, balance by adding up lines | A failure between the two lines leaves neither | Done |
 | 2 | Refuse when money is short, lock the account | Two payments of 80,000 on 100,000 at once: only one succeeds | Done |
 | 3 | Process each code once | The same code sent twice moves the money once | Done |
-| 4 | Reversal | A wrong debit of 500,000 is reversed and the balance is restored; a second reversal is refused | To do |
+| 4 | Reversal | A wrong debit of 500,000 is reversed and the balance is restored; a second reversal is refused | In progress |
 | 5 | Measure with 1 million lines, then store the balance | Numbers before and after, and the stored balance equals the sum of lines | To do |
