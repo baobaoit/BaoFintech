@@ -66,6 +66,15 @@ class LedgerServiceTest {
     }
 
     @Test
+    void recordsTheReasonAndTheCreator() {
+        deposit("B1", 100_000);
+
+        String recorded = jdbc.sql("SELECT reason || ' by ' || created_by FROM ledger_transaction")
+                .query(String.class).single();
+        assertThat(recorded).isEqualTo("Coffee by teller-1");
+    }
+
+    @Test
     void acceptsPaymentOfTheWholeBalance() {
         long deposit = deposit("B1", 100_000);
 
@@ -126,8 +135,8 @@ class LedgerServiceTest {
                 .isThrownBy(() -> pay("A1", 50_000))
                 .withMessage("code A1 of terminal-1 was already used for a different request");
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> ledger.payment(new TransactionCode("terminal-1", "A1"), customer,
-                        insertAccount("MERCHANT"), 30_000, "Coffee", "terminal-1"))
+                .isThrownBy(() -> ledger.payment(
+                        request("terminal-1", "A1"), customer, insertAccount("MERCHANT"), 30_000))
                 .withMessageContaining("already used");
         assertThat(ledger.balanceOf(customer)).isEqualTo(70_000);
     }
@@ -238,7 +247,7 @@ class LedgerServiceTest {
     }
 
     private long deposit(String code, long receiver, long amount) {
-        return ledger.deposit(new TransactionCode("teller-1", code), cash, receiver, amount, "Counter", "teller-1");
+        return ledger.deposit(request("teller-1", code), cash, receiver, amount);
     }
 
     private PaymentResult pay(String code, long amount) {
@@ -246,8 +255,11 @@ class LedgerServiceTest {
     }
 
     private PaymentResult pay(String code, long payer, long amount) {
-        return ledger.payment(
-                new TransactionCode("terminal-1", code), payer, merchant, amount, "Coffee", "terminal-1");
+        return ledger.payment(request("terminal-1", code), payer, merchant, amount);
+    }
+
+    private static RequestInfo request(String sender, String code) {
+        return new RequestInfo(new TransactionCode(sender, code), new Reason("Coffee"), new Creator(sender));
     }
 
     // Blocks writing but not reading, so both requests are under way before either can finish.

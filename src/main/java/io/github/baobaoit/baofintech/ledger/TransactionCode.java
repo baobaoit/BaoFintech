@@ -10,7 +10,7 @@ package io.github.baobaoit.baofintech.ledger;
 public record TransactionCode(String senderId, String value) {
 
     public TransactionCode {
-        LedgerTransaction.requireText(senderId, "senderId");
-        LedgerTransaction.requireText(value, "value");
+        RequiredText.check(senderId, "senderId");
+        RequiredText.check(value, "value");
     }
 }

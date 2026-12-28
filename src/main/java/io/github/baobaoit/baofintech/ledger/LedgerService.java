@@ -23,22 +23,20 @@ public class LedgerService {
      * <p>Sending the same code again returns the first result and moves no money. A deposit does not
      * wait for payments of the same customer.
      *
-     * @param code names this request; the reason and creator may differ when it is sent again
+     * @param request the code, reason and creator
      * @param bankCashId the account for the cash the bank holds
      * @param customerId the account that receives the money
      * @param amount whole VND, greater than zero
-     * @param reason why the money moves
-     * @param createdBy who or what asked for it
      * @return the id of the transaction that moved the money
      * @throws IllegalArgumentException if an account does not exist or has the wrong type, the amount
-     *     is not greater than zero, the reason or creator is blank, or the code was already used with
-     *     a different type, account or amount
+     *     is not greater than zero, or the code was already used with a different type, account or amount
      */
-    public long deposit(
-            TransactionCode code, long bankCashId, long customerId, long amount, String reason, String createdBy) {
+    public long deposit(RequestInfo request, long bankCashId, long customerId, long amount) {
+        TransactionCode code = request.code();
         Account bankCash = repository.findAccount(bankCashId);
         Account customer = repository.findAccount(customerId);
-        LedgerTransaction deposit = LedgerTransaction.deposit(bankCash, customer, amount, reason, createdBy);
+        LedgerTransaction deposit =
+                LedgerTransaction.deposit(bankCash, customer, amount, request.reason(), request.creator());
         // No account is locked here. Saving the code first makes a repeat wait before it moves any money.
         if (!repository.saveCode(code, ProcessedCode.of(deposit, null))) {
             return repository.findCode(code).filter(first -> first.isFor(deposit))
@@ -56,22 +54,20 @@ public class LedgerService {
      * Payments from the same customer wait for each other, so together they cannot spend more than
      * the balance.
      *
-     * @param code names this request; the reason and creator may differ when it is sent again
+     * @param request the code, reason and creator
      * @param customerId the account that pays
      * @param merchantId the account that receives the money
      * @param amount whole VND, greater than zero
-     * @param reason why the money moves
-     * @param createdBy who or what asked for it
      * @return accepted with the id of the new transaction, or refused when no money moved
      * @throws IllegalArgumentException if an account does not exist or has the wrong type, the amount
-     *     is not greater than zero, the reason or creator is blank, or the code was already used with
-     *     a different type, account or amount
+     *     is not greater than zero, or the code was already used with a different type, account or amount
      */
-    public PaymentResult payment(
-            TransactionCode code, long customerId, long merchantId, long amount, String reason, String createdBy) {
+    public PaymentResult payment(RequestInfo request, long customerId, long merchantId, long amount) {
+        TransactionCode code = request.code();
         Account customer = repository.lockAccount(customerId);
         Account merchant = repository.findAccount(merchantId);
-        LedgerTransaction payment = LedgerTransaction.payment(customer, merchant, amount, reason, createdBy);
+        LedgerTransaction payment =
+                LedgerTransaction.payment(customer, merchant, amount, request.reason(), request.creator());
         ProcessedCode processed = repository.findCode(code).orElseGet(() -> process(code, payment));
         if (!processed.isFor(payment)) {
             throw alreadyUsed(code);

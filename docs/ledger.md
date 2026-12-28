@@ -87,6 +87,7 @@ checking for it.
 | `LedgerTransaction` | What makes a transaction valid, and whether a balance covers it |
 | `PaymentResult` | The answer to a payment: accepted or refused |
 | `TransactionCode` | The sender id and code that name one request |
+| `RequestInfo` | What every request brings: its code, a `Reason` and a `Creator` |
 | `ProcessedCode` | What a code asked for and the answer it got |
 | `LedgerRepository` | An interface: what the ledger needs from storage |
 | `JdbcLedgerRepository` | All SQL, through `JdbcClient` |
@@ -95,6 +96,9 @@ checking for it.
 The rules can then be tested without a database. An account never loads its
 lines, because one with a million lines would be slow. JPA is not used: lines
 are only added, so tracking changes to objects brings nothing.
+
+A value gets its own type when it has a rule, or when it could be mistaken for
+another value. Swapping a `Reason` and a `Creator` does not compile.
 
 ### Refusal: a returned result, not an exception
 
