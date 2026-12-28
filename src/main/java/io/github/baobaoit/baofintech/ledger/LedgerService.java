@@ -31,7 +31,8 @@ public class LedgerService {
      * @throws IllegalArgumentException if an account does not exist or has the wrong type, the amount
      *     is not greater than zero, or the reason or creator is blank
      */
-    public long deposit(long bankCashId, long customerId, long amount, String reason, String createdBy) {
+    public long deposit(
+            TransactionCode code, long bankCashId, long customerId, long amount, String reason, String createdBy) {
         Account bankCash = repository.findAccount(bankCashId);
         Account customer = repository.findAccount(customerId);
         return repository.save(LedgerTransaction.deposit(bankCash, customer, amount, reason, createdBy));

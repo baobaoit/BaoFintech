@@ -57,7 +57,7 @@ class LedgerServiceTest {
 
     @Test
     void depositThenPaymentChangesEachBalance() {
-        ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
+        deposit("B1", 100_000);
         pay("A1", 30_000);
 
         assertThat(ledger.balanceOf(cash)).isEqualTo(100_000);
@@ -67,7 +67,7 @@ class LedgerServiceTest {
 
     @Test
     void acceptsPaymentOfTheWholeBalance() {
-        long deposit = ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
+        long deposit = deposit("B1", 100_000);
 
         PaymentResult result = pay("A1", 100_000);
 
@@ -77,7 +77,7 @@ class LedgerServiceTest {
 
     @Test
     void refusesPaymentAboveTheBalanceAndMovesNoMoney() {
-        ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
+        deposit("B1", 100_000);
 
         PaymentResult result = pay("A1", 120_000);
 
@@ -87,7 +87,7 @@ class LedgerServiceTest {
 
     @Test
     void acceptsOnlyOneOfTwoPaymentsAtTheSameTime() {
-        ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
+        deposit("B1", 100_000);
 
         List<CompletableFuture<PaymentResult>> payments =
                 startTogether(() -> pay("A1", 80_000), () -> pay("A2", 80_000));
@@ -99,7 +99,7 @@ class LedgerServiceTest {
 
     @Test
     void sendingAPaymentAgainMovesTheMoneyOnce() {
-        ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
+        deposit("B1", 100_000);
 
         PaymentResult first = pay("A1", 30_000);
 
@@ -109,9 +109,9 @@ class LedgerServiceTest {
 
     @Test
     void refusedPaymentStaysRefusedAfterADeposit() {
-        ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
+        deposit("B1", 100_000);
         pay("A1", 120_000);
-        ledger.deposit(cash, customer, 50_000, "Counter", "teller-1");
+        deposit("B2", 50_000);
 
         assertThat(pay("A1", 120_000)).isEqualTo(new PaymentResult.Refused());
         assertThat(ledger.balanceOf(customer)).isEqualTo(150_000);
@@ -119,7 +119,7 @@ class LedgerServiceTest {
 
     @Test
     void refusesACodeThatWasUsedForAnotherPayment() {
-        ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
+        deposit("B1", 100_000);
         pay("A1", 30_000);
 
         assertThatIllegalArgumentException()
@@ -134,7 +134,7 @@ class LedgerServiceTest {
 
     @Test
     void samePaymentSentTwiceAtTheSameTimeGetsOneResult() {
-        ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
+        deposit("B1", 100_000);
 
         List<CompletableFuture<PaymentResult>> payments =
                 startTogether(() -> pay("A1", 30_000), () -> pay("A1", 30_000));
@@ -146,8 +146,8 @@ class LedgerServiceTest {
     @Test
     void refusesACodeThatAnotherCustomerUsesAtTheSameTime() {
         long other = insertAccount("CUSTOMER");
-        ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
-        ledger.deposit(cash, other, 100_000, "Counter", "teller-1");
+        deposit("B1", 100_000);
+        deposit("B2", other, 100_000);
 
         List<CompletableFuture<PaymentResult>> payments =
                 startTogether(() -> pay("A1", 30_000), () -> pay("A1", other, 30_000));
@@ -162,12 +162,11 @@ class LedgerServiceTest {
 
     @Test
     void depositDoesNotWaitForAPaymentOfTheSameCustomer() {
-        ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
+        deposit("B1", 100_000);
 
         transaction.executeWithoutResult(status -> {
             pay("A1", 30_000);
-            var deposit = CompletableFuture.supplyAsync(
-                    () -> ledger.deposit(cash, customer, 50_000, "Counter", "teller-2"));
+            var deposit = CompletableFuture.supplyAsync(() -> deposit("B2", 50_000));
 
             assertThat(deposit).succeedsWithin(Duration.ofSeconds(5));
         });
@@ -178,7 +177,7 @@ class LedgerServiceTest {
     @Test
     void refusesUnknownAccountAndWritesNothing() {
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> ledger.deposit(cash, UNKNOWN_ID, 100_000, "Counter", "teller-1"))
+                .isThrownBy(() -> deposit("B1", UNKNOWN_ID, 100_000))
                 .withMessage("account does not exist: -1");
 
         assertThat(countRows()).isEqualTo("transactions=0, lines=0");
@@ -189,7 +188,7 @@ class LedgerServiceTest {
         jdbc.sql("ALTER TABLE ledger_line ADD CONSTRAINT test_no_credit CHECK (side <> 'CREDIT')").update();
         try {
             assertThatExceptionOfType(DataIntegrityViolationException.class)
-                    .isThrownBy(() -> ledger.deposit(cash, customer, 100_000, "Counter", "teller-1"))
+                    .isThrownBy(() -> deposit("B1", 100_000))
                     .withMessageContaining("test_no_credit");
             assertThat(countRows()).isEqualTo("transactions=0, lines=0");
         } finally {
@@ -201,6 +200,14 @@ class LedgerServiceTest {
         return jdbc.sql("INSERT INTO account (type) VALUES (?) RETURNING id").param(type).query(Long.class).single();
     }
 
+    private long deposit(String code, long amount) {
+        return deposit(code, customer, amount);
+    }
+
+    private long deposit(String code, long receiver, long amount) {
+        return ledger.deposit(new TransactionCode("teller-1", code), cash, receiver, amount, "Counter", "teller-1");
+    }
+
     private PaymentResult pay(String code, long amount) {
         return pay(code, customer, amount);
     }
@@ -210,9 +217,8 @@ class LedgerServiceTest {
                 new TransactionCode("terminal-1", code), payer, merchant, amount, "Coffee", "terminal-1");
     }
 
-    // Blocks writing but not reading, so both payments are under way before either can finish.
-    private List<CompletableFuture<PaymentResult>> startTogether(
-            Supplier<PaymentResult> first, Supplier<PaymentResult> second) {
+    // Blocks writing but not reading, so both requests are under way before either can finish.
+    private <T> List<CompletableFuture<T>> startTogether(Supplier<T> first, Supplier<T> second) {
         return transaction.execute(status -> {
             jdbc.sql("LOCK TABLE ledger_transaction IN SHARE MODE").update();
             var started = List.of(CompletableFuture.supplyAsync(first), CompletableFuture.supplyAsync(second));
