@@ -26,6 +26,9 @@ public record LedgerTransaction(
         if (createdBy == null || createdBy.isBlank()) {
             throw new IllegalArgumentException("createdBy is required");
         }
+        if (debitAccountId == creditAccountId) {
+            throw new IllegalArgumentException("debit and credit use the same account: " + debitAccountId);
+        }
         if (amount <= 0) {
             throw new IllegalArgumentException("amount must be greater than zero: " + amount);
         }

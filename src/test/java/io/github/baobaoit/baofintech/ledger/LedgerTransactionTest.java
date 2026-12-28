@@ -3,6 +3,7 @@ package io.github.baobaoit.baofintech.ledger;
 import static io.github.baobaoit.baofintech.ledger.LedgerTransaction.Type.PAYMENT;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -36,5 +37,12 @@ class LedgerTransactionTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new LedgerTransaction(PAYMENT, "Coffee", createdBy, CUSTOMER, MERCHANT, 30_000))
                 .withMessageContaining("createdBy");
+    }
+
+    @Test
+    void refusesTheSameAccountOnBothSides() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new LedgerTransaction(PAYMENT, "Coffee", "terminal-1", CUSTOMER, CUSTOMER, 30_000))
+                .withMessageContaining("same account");
     }
 }
