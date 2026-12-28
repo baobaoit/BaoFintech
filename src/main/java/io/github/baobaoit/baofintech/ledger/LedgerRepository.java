@@ -1,5 +1,7 @@
 package io.github.baobaoit.baofintech.ledger;
 
+import java.util.Optional;
+
 /** What the ledger needs from storage, without saying how it is stored. */
 interface LedgerRepository {
 
@@ -38,4 +40,20 @@ interface LedgerRepository {
      * @return the id given to the saved transaction
      */
     long save(LedgerTransaction transaction);
+
+    /**
+     * Looks up what a code was used for.
+     *
+     * @param code the code to look for
+     * @return empty when the code has no answer yet
+     */
+    Optional<ProcessedCode> findCode(TransactionCode code);
+
+    /**
+     * Remembers the answer to a code, in the same database transaction as the money movement.
+     *
+     * @param code the code that was sent
+     * @param processed what it asked for and the answer
+     */
+    void saveCode(TransactionCode code, ProcessedCode processed);
 }

@@ -40,26 +40,39 @@ public class LedgerService {
     /**
      * Moves money from a customer to a merchant, unless the customer holds less than the amount.
      *
-     * <p>Calling this twice moves the money twice. Payments from the same customer wait for each
-     * other, so together they cannot spend more than the balance.
+     * <p>Sending the same code again returns the first result, even a refusal, and moves no money.
+     * Payments from the same customer wait for each other, so together they cannot spend more than
+     * the balance.
      *
+     * @param code names this request; the reason and creator may differ when it is sent again
      * @param customerId the account that pays
      * @param merchantId the account that receives the money
      * @param amount whole VND, greater than zero
      * @param reason why the money moves
      * @param createdBy who or what asked for it
-     * @return accepted with the id of the new transaction, or refused when nothing was written
+     * @return accepted with the id of the new transaction, or refused when no money moved
      * @throws IllegalArgumentException if an account does not exist or has the wrong type, the amount
-     *     is not greater than zero, or the reason or creator is blank
+     *     is not greater than zero, the reason or creator is blank, or the code was already used with
+     *     a different account or amount
      */
-    public PaymentResult payment(long customerId, long merchantId, long amount, String reason, String createdBy) {
+    public PaymentResult payment(
+            TransactionCode code, long customerId, long merchantId, long amount, String reason, String createdBy) {
         Account customer = repository.lockAccount(customerId);
         Account merchant = repository.findAccount(merchantId);
         LedgerTransaction payment = LedgerTransaction.payment(customer, merchant, amount, reason, createdBy);
-        if (!payment.isCoveredBy(repository.balanceOf(customer))) {
-            return new PaymentResult.Refused();
+        ProcessedCode processed = repository.findCode(code).orElseGet(() -> process(code, payment));
+        if (!processed.isFor(payment)) {
+            throw new IllegalArgumentException("code %s of %s was already used for a different request"
+                    .formatted(code.value(), code.senderId()));
         }
-        return new PaymentResult.Accepted(repository.save(payment));
+        return processed.paymentResult();
+    }
+
+    private ProcessedCode process(TransactionCode code, LedgerTransaction payment) {
+        boolean covered = payment.isCoveredBy(repository.balanceOf(payment.debit()));
+        ProcessedCode processed = ProcessedCode.of(payment, covered ? repository.save(payment) : null);
+        repository.saveCode(code, processed);
+        return processed;
     }
 
     /**

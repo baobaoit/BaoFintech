@@ -1,0 +1,27 @@
+package io.github.baobaoit.baofintech.ledger;
+
+/**
+ * What a code asked for and the answer it got.
+ *
+ * @param type what kind of movement was asked for
+ * @param debitAccountId the account on the debit side
+ * @param creditAccountId the account on the credit side
+ * @param amount whole VND
+ * @param transactionId the transaction that moved the money, or null when it was refused
+ */
+record ProcessedCode(
+        LedgerTransaction.Type type, long debitAccountId, long creditAccountId, long amount, Long transactionId) {
+
+    static ProcessedCode of(LedgerTransaction asked, Long transactionId) {
+        return new ProcessedCode(
+                asked.type(), asked.debit().id(), asked.credit().id(), asked.amount(), transactionId);
+    }
+
+    boolean isFor(LedgerTransaction asked) {
+        return equals(of(asked, transactionId));
+    }
+
+    PaymentResult paymentResult() {
+        return transactionId == null ? new PaymentResult.Refused() : new PaymentResult.Accepted(transactionId);
+    }
+}
