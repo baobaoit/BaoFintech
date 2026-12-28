@@ -52,7 +52,8 @@ public class LedgerService {
      * @throws IllegalArgumentException if an account does not exist or has the wrong type, the amount
      *     is not greater than zero, or the reason or creator is blank
      */
-    public PaymentResult payment(long customerId, long merchantId, long amount, String reason, String createdBy) {
+    public PaymentResult payment(
+            TransactionCode code, long customerId, long merchantId, long amount, String reason, String createdBy) {
         Account customer = repository.lockAccount(customerId);
         Account merchant = repository.findAccount(merchantId);
         LedgerTransaction payment = LedgerTransaction.payment(customer, merchant, amount, reason, createdBy);
