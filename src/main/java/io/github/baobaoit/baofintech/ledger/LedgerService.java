@@ -55,6 +55,9 @@ public class LedgerService {
         Account customer = repository.findAccount(customerId);
         Account merchant = repository.findAccount(merchantId);
         LedgerTransaction payment = LedgerTransaction.payment(customer, merchant, amount, reason, createdBy);
+        if (!payment.isCoveredBy(repository.balanceOf(customer))) {
+            return new PaymentResult.Refused();
+        }
         return new PaymentResult.Accepted(repository.save(payment));
     }
 
