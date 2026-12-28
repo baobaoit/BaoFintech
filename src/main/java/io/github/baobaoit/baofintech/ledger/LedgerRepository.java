@@ -42,6 +42,15 @@ interface LedgerRepository {
     long save(LedgerTransaction transaction);
 
     /**
+     * Reads one saved transaction with its accounts and amount.
+     *
+     * @param id the transaction id
+     * @return the transaction, never null
+     * @throws IllegalArgumentException if the transaction does not exist
+     */
+    LedgerTransaction findTransaction(long id);
+
+    /**
      * Looks up what a code was used for.
      *
      * @param code the code to look for

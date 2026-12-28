@@ -1,6 +1,6 @@
 package io.github.baobaoit.baofintech.ledger;
 
-/** The answer to a payment. Being short of money is normal, so it is a result and not an exception. */
+/** The answer to a payment or a reversal. Being short of money is normal, so it is a result and not an exception. */
 public sealed interface PaymentResult {
 
     /**
@@ -11,7 +11,7 @@ public sealed interface PaymentResult {
     record Accepted(long transactionId) implements PaymentResult {
     }
 
-    /** The customer did not hold enough money, and no money moved. */
+    /** The debited account did not hold enough money, and no money moved. */
     record Refused() implements PaymentResult {
     }
 }

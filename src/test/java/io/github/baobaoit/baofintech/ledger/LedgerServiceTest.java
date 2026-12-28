@@ -238,6 +238,56 @@ class LedgerServiceTest {
         assertThat(ledger.balanceOf(customer)).isEqualTo(100_000);
     }
 
+    @Test
+    void reversalGivesTheMoneyBackOnce() {
+        deposit("B1", 500_000);
+        long wrongPayment = ((PaymentResult.Accepted) pay("A1", 500_000)).transactionId();
+
+        PaymentResult first = reverse("R1", wrongPayment);
+
+        assertThat(first).isEqualTo(new PaymentResult.Accepted(wrongPayment + 1));
+        assertThat(reverse("R1", wrongPayment)).isEqualTo(first);
+        assertThat(ledger.balanceOf(customer)).isEqualTo(500_000);
+        assertThat(ledger.balanceOf(merchant)).isZero();
+    }
+
+    @Test
+    void refusesAReversalWhenTheMoneyIsAlreadySpent() {
+        long deposit = deposit("B1", 100_000);
+        pay("A1", 30_000);
+
+        assertThat(reverse("R1", deposit)).isEqualTo(new PaymentResult.Refused());
+        assertThat(ledger.balanceOf(customer)).isEqualTo(70_000);
+    }
+
+    @Test
+    void refusesToReverseASavedReversal() {
+        long reversal = ((PaymentResult.Accepted) reverse("R1", deposit("B1", 100_000))).transactionId();
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> reverse("R2", reversal))
+                .withMessage("a reversal cannot be reversed: " + reversal);
+    }
+
+    @Test
+    void refusesOneCodeForTwoReversalsOfTheSameAmount() {
+        long first = deposit("B1", 100_000);
+        long second = deposit("B2", 100_000);
+        reverse("R1", first);
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> reverse("R1", second))
+                .withMessageContaining("already used");
+        assertThat(ledger.balanceOf(customer)).isEqualTo(100_000);
+    }
+
+    @Test
+    void refusesToReverseAnUnknownTransaction() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> reverse("R1", -1))
+                .withMessage("transaction does not exist: -1");
+    }
+
     private AccountId insertAccount(String type) {
         return new AccountId(jdbc.sql("INSERT INTO account (type) VALUES (?) RETURNING id")
                 .param(type).query(Long.class).single());
@@ -257,6 +307,10 @@ class LedgerServiceTest {
 
     private PaymentResult pay(String code, AccountId payer, long amount) {
         return ledger.payment(request("terminal-1", code), payer, merchant, new Amount(amount));
+    }
+
+    private PaymentResult reverse(String code, long transactionId) {
+        return ledger.reverse(request("office", code), transactionId);
     }
 
     private static RequestInfo request(String sender, String code) {
