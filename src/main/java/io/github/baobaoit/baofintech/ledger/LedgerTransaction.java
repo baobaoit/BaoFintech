@@ -3,7 +3,12 @@ package io.github.baobaoit.baofintech.ledger;
 /**
  * One movement of money. It has a single amount, so the debit and the credit cannot differ.
  *
- * @param amount whole VND
+ * @param type what kind of movement this is, which fixes the account types on each side
+ * @param reason why the money moves, not blank
+ * @param createdBy who or what asked for it, not blank
+ * @param debit the account on the debit side
+ * @param credit the account on the credit side, different from the debit side
+ * @param amount whole VND, greater than zero
  */
 record LedgerTransaction(
         Type type,
