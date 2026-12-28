@@ -1,6 +1,7 @@
 package io.github.baobaoit.baofintech.ledger;
 
 import static io.github.baobaoit.baofintech.ledger.LedgerTransaction.Type.PAYMENT;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,22 @@ class LedgerTransactionTest {
     private static final Account CUSTOMER = new Account(1, Account.Type.CUSTOMER);
     private static final Account MERCHANT = new Account(2, Account.Type.MERCHANT);
     private static final Account CASH = new Account(3, Account.Type.BANK_CASH);
+
+    @Test
+    void depositDebitsBankCashAndCreditsTheCustomer() {
+        LedgerTransaction deposit = LedgerTransaction.deposit(CASH, CUSTOMER, 100_000, "Counter", "teller-1");
+
+        assertThat(deposit.debit()).isEqualTo(CASH);
+        assertThat(deposit.credit()).isEqualTo(CUSTOMER);
+    }
+
+    @Test
+    void paymentDebitsTheCustomerAndCreditsTheMerchant() {
+        LedgerTransaction payment = LedgerTransaction.payment(CUSTOMER, MERCHANT, 30_000, "Coffee", "terminal-1");
+
+        assertThat(payment.debit()).isEqualTo(CUSTOMER);
+        assertThat(payment.credit()).isEqualTo(MERCHANT);
+    }
 
     @ParameterizedTest
     @ValueSource(longs = {0, -1})

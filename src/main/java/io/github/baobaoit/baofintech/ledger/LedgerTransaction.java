@@ -30,6 +30,16 @@ public record LedgerTransaction(
         }
     }
 
+    public static LedgerTransaction deposit(
+            Account bankCash, Account customer, long amount, String reason, String createdBy) {
+        return new LedgerTransaction(Type.DEPOSIT, reason, createdBy, bankCash, customer, amount);
+    }
+
+    public static LedgerTransaction payment(
+            Account customer, Account merchant, long amount, String reason, String createdBy) {
+        return new LedgerTransaction(Type.PAYMENT, reason, createdBy, customer, merchant, amount);
+    }
+
     private static void requireText(String value, String name) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(name + " is required");
