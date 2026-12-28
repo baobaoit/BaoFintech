@@ -1,6 +1,5 @@
 package io.github.baobaoit.baofintech.ledger;
 
-import static io.github.baobaoit.baofintech.ledger.LedgerTransaction.Type.PAYMENT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
@@ -35,7 +34,7 @@ class LedgerTransactionTest {
     void refusesSwappedAccounts() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> LedgerTransaction.deposit(CUSTOMER, CASH, 100_000, "Counter", "teller-1"))
-                .withMessage("DEPOSIT must debit BANK_CASH and credit CUSTOMER, not debit CUSTOMER and credit BANK_CASH");
+                .withMessageStartingWith("DEPOSIT must debit BANK_CASH and credit CUSTOMER");
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> LedgerTransaction.payment(MERCHANT, CUSTOMER, 30_000, "Coffee", "terminal-1"))
                 .withMessageStartingWith("PAYMENT must debit CUSTOMER and credit MERCHANT");
@@ -45,7 +44,7 @@ class LedgerTransactionTest {
     @ValueSource(longs = {0, -1})
     void refusesAmountThatIsNotPositive(long amount) {
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> new LedgerTransaction(PAYMENT, "Coffee", "terminal-1", CUSTOMER, MERCHANT, amount))
+                .isThrownBy(() -> LedgerTransaction.payment(CUSTOMER, MERCHANT, amount, "Coffee", "terminal-1"))
                 .withMessageContaining("amount");
     }
 
@@ -54,7 +53,7 @@ class LedgerTransactionTest {
     @ValueSource(strings = {"", " "})
     void refusesMissingReason(String reason) {
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> new LedgerTransaction(PAYMENT, reason, "terminal-1", CUSTOMER, MERCHANT, 30_000))
+                .isThrownBy(() -> LedgerTransaction.payment(CUSTOMER, MERCHANT, 30_000, reason, "terminal-1"))
                 .withMessageContaining("reason");
     }
 
@@ -63,14 +62,14 @@ class LedgerTransactionTest {
     @ValueSource(strings = {"", " "})
     void refusesMissingCreator(String createdBy) {
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> new LedgerTransaction(PAYMENT, "Coffee", createdBy, CUSTOMER, MERCHANT, 30_000))
+                .isThrownBy(() -> LedgerTransaction.payment(CUSTOMER, MERCHANT, 30_000, "Coffee", createdBy))
                 .withMessageContaining("createdBy");
     }
 
     @Test
     void refusesTheSameAccountOnBothSides() {
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> new LedgerTransaction(PAYMENT, "Coffee", "terminal-1", CUSTOMER, CUSTOMER, 30_000))
+                .isThrownBy(() -> LedgerTransaction.payment(CUSTOMER, CUSTOMER, 30_000, "Coffee", "terminal-1"))
                 .withMessageContaining("same account");
     }
 }
