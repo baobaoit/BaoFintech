@@ -40,7 +40,7 @@ class JdbcLedgerRepository implements LedgerRepository {
     @Override
     public long save(LedgerTransaction transaction) {
         long id = jdbc.sql("INSERT INTO ledger_transaction (type, reason, created_by) VALUES (?, ?, ?) RETURNING id")
-                .params(transaction.type().name(), transaction.reason(), transaction.createdBy())
+                .params(transaction.type().name(), transaction.reason().value(), transaction.creator().value())
                 .query(Long.class).single();
         insertLine(id, transaction.debit(), "DEBIT", transaction.amount());
         insertLine(id, transaction.credit(), "CREDIT", transaction.amount());

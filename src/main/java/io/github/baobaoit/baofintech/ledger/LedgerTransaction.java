@@ -4,16 +4,16 @@ package io.github.baobaoit.baofintech.ledger;
  * One movement of money. It has a single amount, so the debit and the credit cannot differ.
  *
  * @param type what kind of movement this is, which fixes the account types on each side
- * @param reason why the money moves, not blank
- * @param createdBy who or what asked for it, not blank
+ * @param reason why the money moves
+ * @param creator who or what asked for it
  * @param debit the account on the debit side
  * @param credit the account on the credit side, different from the debit side
  * @param amount whole VND, greater than zero
  */
 record LedgerTransaction(
         Type type,
-        String reason,
-        String createdBy,
+        Reason reason,
+        Creator creator,
         Account debit,
         Account credit,
         long amount) {
@@ -33,8 +33,6 @@ record LedgerTransaction(
     }
 
     LedgerTransaction {
-        RequiredText.check(reason, "reason");
-        RequiredText.check(createdBy, "createdBy");
         if (debit.id() == credit.id()) {
             throw new IllegalArgumentException("debit and credit use the same account: " + debit.id());
         }
@@ -48,13 +46,13 @@ record LedgerTransaction(
     }
 
     static LedgerTransaction deposit(
-            Account bankCash, Account customer, long amount, String reason, String createdBy) {
-        return new LedgerTransaction(Type.DEPOSIT, reason, createdBy, bankCash, customer, amount);
+            Account bankCash, Account customer, long amount, Reason reason, Creator creator) {
+        return new LedgerTransaction(Type.DEPOSIT, reason, creator, bankCash, customer, amount);
     }
 
     static LedgerTransaction payment(
-            Account customer, Account merchant, long amount, String reason, String createdBy) {
-        return new LedgerTransaction(Type.PAYMENT, reason, createdBy, customer, merchant, amount);
+            Account customer, Account merchant, long amount, Reason reason, Creator creator) {
+        return new LedgerTransaction(Type.PAYMENT, reason, creator, customer, merchant, amount);
     }
 
     /**
