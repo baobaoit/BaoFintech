@@ -20,17 +20,19 @@ public record LedgerTransaction(
     }
 
     public LedgerTransaction {
-        if (reason == null || reason.isBlank()) {
-            throw new IllegalArgumentException("reason is required");
-        }
-        if (createdBy == null || createdBy.isBlank()) {
-            throw new IllegalArgumentException("createdBy is required");
-        }
+        requireText(reason, "reason");
+        requireText(createdBy, "createdBy");
         if (debitAccountId == creditAccountId) {
             throw new IllegalArgumentException("debit and credit use the same account: " + debitAccountId);
         }
         if (amount <= 0) {
             throw new IllegalArgumentException("amount must be greater than zero: " + amount);
+        }
+    }
+
+    private static void requireText(String value, String name) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(name + " is required");
         }
     }
 }
