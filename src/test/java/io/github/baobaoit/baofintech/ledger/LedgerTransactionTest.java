@@ -4,6 +4,7 @@ import static io.github.baobaoit.baofintech.ledger.LedgerTransaction.Type.PAYMEN
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class LedgerTransactionTest {
@@ -17,5 +18,23 @@ class LedgerTransactionTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new LedgerTransaction(PAYMENT, "Coffee", "terminal-1", CUSTOMER, MERCHANT, amount))
                 .withMessageContaining("amount");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " "})
+    void refusesMissingReason(String reason) {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new LedgerTransaction(PAYMENT, reason, "terminal-1", CUSTOMER, MERCHANT, 30_000))
+                .withMessageContaining("reason");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " "})
+    void refusesMissingCreator(String createdBy) {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new LedgerTransaction(PAYMENT, "Coffee", createdBy, CUSTOMER, MERCHANT, 30_000))
+                .withMessageContaining("createdBy");
     }
 }

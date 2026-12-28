@@ -20,6 +20,12 @@ public record LedgerTransaction(
     }
 
     public LedgerTransaction {
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("reason is required");
+        }
+        if (createdBy == null || createdBy.isBlank()) {
+            throw new IllegalArgumentException("createdBy is required");
+        }
         if (amount <= 0) {
             throw new IllegalArgumentException("amount must be greater than zero: " + amount);
         }
