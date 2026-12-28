@@ -17,9 +17,10 @@ class JdbcLedgerRepository implements LedgerRepository {
         return readAccount("SELECT id, type FROM account WHERE id = ?", id);
     }
 
+    // FOR UPDATE would also make deposits wait: their lines check the account through a foreign key.
     @Override
     public Account lockAccount(long id) {
-        return readAccount("SELECT id, type FROM account WHERE id = ? FOR UPDATE", id);
+        return readAccount("SELECT id, type FROM account WHERE id = ? FOR NO KEY UPDATE", id);
     }
 
     // Reads every line of the account, so it gets slower as lines accumulate.
