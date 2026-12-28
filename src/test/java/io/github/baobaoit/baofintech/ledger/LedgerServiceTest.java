@@ -1,6 +1,7 @@
 package io.github.baobaoit.baofintech.ledger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -8,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -67,6 +69,20 @@ class LedgerServiceTest {
                 .withMessage("account does not exist: -1");
 
         assertThat(countRows()).isEqualTo(new RowCounts(0, 0));
+    }
+
+    @Test
+    void leavesNothingWhenTheCreditLineFails() {
+        jdbc.sql("ALTER TABLE ledger_line ADD CONSTRAINT test_no_credit CHECK (side <> 'CREDIT')").update();
+        try {
+            assertThatExceptionOfType(DataIntegrityViolationException.class)
+                    .isThrownBy(() -> ledger.deposit(cash, customer, 100_000, "Counter", "teller-1"))
+                    .withMessageContaining("test_no_credit");
+
+            assertThat(countRows()).isEqualTo(new RowCounts(0, 0));
+        } finally {
+            jdbc.sql("ALTER TABLE ledger_line DROP CONSTRAINT test_no_credit").update();
+        }
     }
 
     private long insertAccount(String type) {
