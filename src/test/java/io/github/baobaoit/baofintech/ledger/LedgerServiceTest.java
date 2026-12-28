@@ -1,0 +1,54 @@
+package io.github.baobaoit.baofintech.ledger;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+/**
+ * Not {@code @Transactional} on purpose: the service would join the transaction of the test, and a
+ * missing transaction in the service would go unnoticed.
+ */
+@SpringBootTest
+@Testcontainers
+class LedgerServiceTest {
+
+    @Container
+    @ServiceConnection
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
+
+    @Autowired
+    LedgerService ledger;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    long cash;
+    long customer;
+    long merchant;
+
+    @BeforeEach
+    void createAccounts() {
+        jdbc.sql("TRUNCATE account, ledger_transaction, ledger_line").update();
+        cash = insertAccount("BANK_CASH");
+        customer = insertAccount("CUSTOMER");
+        merchant = insertAccount("MERCHANT");
+    }
+
+    @Test
+    void newAccountHasZeroBalance() {
+        assertThat(ledger.balanceOf(customer)).isZero();
+    }
+
+    private long insertAccount(String type) {
+        return jdbc.sql("INSERT INTO account (type) VALUES (?) RETURNING id")
+                .param(type).query(Long.class).single();
+    }
+}
