@@ -1,6 +1,7 @@
 package io.github.baobaoit.baofintech.ledger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +20,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @SpringBootTest
 @Testcontainers
 class LedgerServiceTest {
+
+    private static final long UNKNOWN_ID = -1;
 
     @Container
     @ServiceConnection
@@ -57,8 +60,28 @@ class LedgerServiceTest {
         assertThat(ledger.balanceOf(merchant)).isEqualTo(30_000);
     }
 
+    @Test
+    void refusesUnknownAccountAndWritesNothing() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> ledger.deposit(cash, UNKNOWN_ID, 100_000, "Counter", "teller-1"))
+                .withMessage("account does not exist: -1");
+
+        assertThat(countRows()).isEqualTo(new RowCounts(0, 0));
+    }
+
     private long insertAccount(String type) {
         return jdbc.sql("INSERT INTO account (type) VALUES (?) RETURNING id")
                 .param(type).query(Long.class).single();
+    }
+
+    private RowCounts countRows() {
+        return jdbc.sql("""
+                        SELECT (SELECT count(*) FROM ledger_transaction) AS transactions,
+                               (SELECT count(*) FROM ledger_line) AS lines
+                        """)
+                .query(RowCounts.class).single();
+    }
+
+    record RowCounts(long transactions, long lines) {
     }
 }

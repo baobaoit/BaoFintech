@@ -14,7 +14,8 @@ class LedgerRepository {
 
     Account findAccount(long id) {
         return jdbc.sql("SELECT id, type FROM account WHERE id = ?")
-                .param(id).query(Account.class).single();
+                .param(id).query(Account.class).optional()
+                .orElseThrow(() -> new IllegalArgumentException("account does not exist: " + id));
     }
 
     /** Reads every line of the account, so it gets slower as lines accumulate. */
