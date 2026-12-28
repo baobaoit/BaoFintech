@@ -36,8 +36,8 @@ the back office.
 
 ## Rules
 
-- A transaction has one debit line and one credit line of the same amount. Both
-  are written, or neither is.
+- A transaction has one debit line and one credit line of the same amount, on
+  two different accounts. Both are written, or neither is.
 - A transaction records when it happened, its type, the reason and who created
   it, so that a balance change can be explained later.
 - Lines are only added, never changed or deleted. A mistake is corrected by a
@@ -72,6 +72,19 @@ Both checks happen after step 2. A check made before waiting could be out of
 date by the time the lines are written.
 
 ## Decisions
+
+### Model: business rules live in domain objects
+
+| Class | Responsibility |
+|---|---|
+| `Account` | How debits and credits change its balance |
+| `LedgerTransaction` | What makes a transaction valid |
+| `LedgerRepository` | All SQL, through `JdbcClient` |
+| `LedgerService` | The flow and its database transaction |
+
+The rules can then be tested without a database. An account never loads its
+lines, because one with a million lines would be slow. JPA is not used: lines
+are only added, so tracking changes to objects brings nothing.
 
 ### Balance: add up the lines first, store it later
 
