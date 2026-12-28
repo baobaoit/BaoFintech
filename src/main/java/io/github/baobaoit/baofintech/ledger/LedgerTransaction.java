@@ -5,7 +5,7 @@ package io.github.baobaoit.baofintech.ledger;
  *
  * @param amount whole VND
  */
-public record LedgerTransaction(
+record LedgerTransaction(
         Type type,
         String reason,
         String createdBy,
@@ -14,7 +14,7 @@ public record LedgerTransaction(
         long amount) {
 
     /** Stored by name. A new value also needs a migration of {@code ledger_transaction_type_known}. */
-    public enum Type {
+    enum Type {
         DEPOSIT(Account.Type.BANK_CASH, Account.Type.CUSTOMER),
         PAYMENT(Account.Type.CUSTOMER, Account.Type.MERCHANT);
 
@@ -27,7 +27,7 @@ public record LedgerTransaction(
         }
     }
 
-    public LedgerTransaction {
+    LedgerTransaction {
         requireText(reason, "reason");
         requireText(createdBy, "createdBy");
         if (debit.id() == credit.id()) {
@@ -42,12 +42,12 @@ public record LedgerTransaction(
         }
     }
 
-    public static LedgerTransaction deposit(
+    static LedgerTransaction deposit(
             Account bankCash, Account customer, long amount, String reason, String createdBy) {
         return new LedgerTransaction(Type.DEPOSIT, reason, createdBy, bankCash, customer, amount);
     }
 
-    public static LedgerTransaction payment(
+    static LedgerTransaction payment(
             Account customer, Account merchant, long amount, String reason, String createdBy) {
         return new LedgerTransaction(Type.PAYMENT, reason, createdBy, customer, merchant, amount);
     }
