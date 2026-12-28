@@ -6,7 +6,7 @@ package io.github.baobaoit.baofintech.ledger;
  * @param id the id given by storage
  * @param type whose money the account tracks, which decides how its balance is worked out
  */
-record Account(long id, Type type) {
+record Account(AccountId id, Type type) {
 
     enum Type {
         CUSTOMER,

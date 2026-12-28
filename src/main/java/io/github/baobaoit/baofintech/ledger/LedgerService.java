@@ -26,12 +26,12 @@ public class LedgerService {
      * @param request the code, reason and creator
      * @param bankCashId the account for the cash the bank holds
      * @param customerId the account that receives the money
-     * @param amount whole VND, greater than zero
+     * @param amount how much moves
      * @return the id of the transaction that moved the money
-     * @throws IllegalArgumentException if an account does not exist or has the wrong type, the amount
-     *     is not greater than zero, or the code was already used with a different type, account or amount
+     * @throws IllegalArgumentException if an account does not exist or has the wrong type, or the code
+     *     was already used with a different type, account or amount
      */
-    public long deposit(RequestInfo request, long bankCashId, long customerId, long amount) {
+    public long deposit(RequestInfo request, AccountId bankCashId, AccountId customerId, Amount amount) {
         TransactionCode code = request.code();
         Account bankCash = repository.findAccount(bankCashId);
         Account customer = repository.findAccount(customerId);
@@ -57,12 +57,12 @@ public class LedgerService {
      * @param request the code, reason and creator
      * @param customerId the account that pays
      * @param merchantId the account that receives the money
-     * @param amount whole VND, greater than zero
+     * @param amount how much moves
      * @return accepted with the id of the new transaction, or refused when no money moved
-     * @throws IllegalArgumentException if an account does not exist or has the wrong type, the amount
-     *     is not greater than zero, or the code was already used with a different type, account or amount
+     * @throws IllegalArgumentException if an account does not exist or has the wrong type, or the code
+     *     was already used with a different type, account or amount
      */
-    public PaymentResult payment(RequestInfo request, long customerId, long merchantId, long amount) {
+    public PaymentResult payment(RequestInfo request, AccountId customerId, AccountId merchantId, Amount amount) {
         TransactionCode code = request.code();
         Account customer = repository.lockAccount(customerId);
         Account merchant = repository.findAccount(merchantId);
@@ -97,7 +97,7 @@ public class LedgerService {
      * @return whole VND
      * @throws IllegalArgumentException if the account does not exist
      */
-    public long balanceOf(long accountId) {
+    public long balanceOf(AccountId accountId) {
         return repository.balanceOf(repository.findAccount(accountId));
     }
 }

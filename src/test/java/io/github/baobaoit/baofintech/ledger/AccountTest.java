@@ -10,7 +10,7 @@ class AccountTest {
 
     @Test
     void debitRaisesBankCashAndCreditLowersIt() {
-        Account cash = new Account(1, Account.Type.BANK_CASH);
+        Account cash = new Account(new AccountId(1), Account.Type.BANK_CASH);
 
         assertThat(cash.balance(100_000, 30_000)).isEqualTo(70_000);
     }
@@ -18,7 +18,7 @@ class AccountTest {
     @ParameterizedTest
     @EnumSource(names = {"CUSTOMER", "MERCHANT"})
     void creditRaisesMoneyTheBankOwesAndDebitLowersIt(Account.Type type) {
-        Account account = new Account(1, type);
+        Account account = new Account(new AccountId(1), type);
 
         assertThat(account.balance(30_000, 100_000)).isEqualTo(70_000);
     }

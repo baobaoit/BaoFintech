@@ -12,7 +12,7 @@ interface LedgerRepository {
      * @return the account, never null
      * @throws IllegalArgumentException if the account does not exist
      */
-    Account findAccount(long id);
+    Account findAccount(AccountId id);
 
     /**
      * Reads one account and locks it until the current database transaction ends. Another caller
@@ -22,7 +22,7 @@ interface LedgerRepository {
      * @return the account, never null
      * @throws IllegalArgumentException if the account does not exist
      */
-    Account lockAccount(long id);
+    Account lockAccount(AccountId id);
 
     /**
      * Works out the balance from every saved line of the account.

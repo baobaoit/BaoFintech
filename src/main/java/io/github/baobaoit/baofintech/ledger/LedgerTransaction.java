@@ -8,7 +8,7 @@ package io.github.baobaoit.baofintech.ledger;
  * @param creator who or what asked for it
  * @param debit the account on the debit side
  * @param credit the account on the credit side, different from the debit side
- * @param amount whole VND, greater than zero
+ * @param amount how much moves
  */
 record LedgerTransaction(
         Type type,
@@ -16,7 +16,7 @@ record LedgerTransaction(
         Creator creator,
         Account debit,
         Account credit,
-        long amount) {
+        Amount amount) {
 
     /** Stored by name. A new value also needs a migration of {@code ledger_transaction_type_known}. */
     enum Type {
@@ -33,25 +33,22 @@ record LedgerTransaction(
     }
 
     LedgerTransaction {
-        if (debit.id() == credit.id()) {
-            throw new IllegalArgumentException("debit and credit use the same account: " + debit.id());
+        if (debit.id().equals(credit.id())) {
+            throw new IllegalArgumentException("debit and credit use the same account: " + debit.id().value());
         }
         if (debit.type() != type.debit || credit.type() != type.credit) {
             throw new IllegalArgumentException("%s must debit %s and credit %s, not debit %s and credit %s"
                     .formatted(type, type.debit, type.credit, debit.type(), credit.type()));
         }
-        if (amount <= 0) {
-            throw new IllegalArgumentException("amount must be greater than zero: " + amount);
-        }
     }
 
     static LedgerTransaction deposit(
-            Account bankCash, Account customer, long amount, Reason reason, Creator creator) {
+            Account bankCash, Account customer, Amount amount, Reason reason, Creator creator) {
         return new LedgerTransaction(Type.DEPOSIT, reason, creator, bankCash, customer, amount);
     }
 
     static LedgerTransaction payment(
-            Account customer, Account merchant, long amount, Reason reason, Creator creator) {
+            Account customer, Account merchant, Amount amount, Reason reason, Creator creator) {
         return new LedgerTransaction(Type.PAYMENT, reason, creator, customer, merchant, amount);
     }
 
@@ -62,6 +59,6 @@ record LedgerTransaction(
      * @return true when the balance is at least the amount
      */
     boolean isCoveredBy(long debitBalance) {
-        return debitBalance >= amount;
+        return debitBalance >= amount.value();
     }
 }

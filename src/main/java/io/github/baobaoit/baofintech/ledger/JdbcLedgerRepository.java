@@ -14,14 +14,14 @@ class JdbcLedgerRepository implements LedgerRepository {
     }
 
     @Override
-    public Account findAccount(long id) {
-        return readAccount("SELECT id, type FROM account WHERE id = ?", id);
+    public Account findAccount(AccountId id) {
+        return readAccount("SELECT type FROM account WHERE id = ?", id);
     }
 
     // FOR UPDATE would also make deposits wait: their lines check the account through a foreign key.
     @Override
-    public Account lockAccount(long id) {
-        return readAccount("SELECT id, type FROM account WHERE id = ? FOR NO KEY UPDATE", id);
+    public Account lockAccount(AccountId id) {
+        return readAccount("SELECT type FROM account WHERE id = ? FOR NO KEY UPDATE", id);
     }
 
     // Reads every line of the account, so it gets slower as lines accumulate.
@@ -32,7 +32,7 @@ class JdbcLedgerRepository implements LedgerRepository {
                                coalesce(sum(amount) FILTER (WHERE side = 'CREDIT'), 0) AS credits
                         FROM ledger_line WHERE account_id = ?
                         """)
-                .param(account.id())
+                .param(account.id().value())
                 .query((row, number) -> account.balance(row.getLong("debits"), row.getLong("credits")))
                 .single();
     }
@@ -75,13 +75,14 @@ class JdbcLedgerRepository implements LedgerRepository {
                 .params(transactionId, code.senderId(), code.value()).update();
     }
 
-    private Account readAccount(String sql, long id) {
-        return jdbc.sql(sql).param(id).query(Account.class).optional()
-                .orElseThrow(() -> new IllegalArgumentException("account does not exist: " + id));
+    private Account readAccount(String sql, AccountId id) {
+        return jdbc.sql(sql).param(id.value())
+                .query((row, number) -> new Account(id, Account.Type.valueOf(row.getString("type")))).optional()
+                .orElseThrow(() -> new IllegalArgumentException("account does not exist: " + id.value()));
     }
 
-    private void insertLine(long transactionId, Account account, String side, long amount) {
+    private void insertLine(long transactionId, Account account, String side, Amount amount) {
         jdbc.sql("INSERT INTO ledger_line (transaction_id, account_id, side, amount) VALUES (?, ?, ?, ?)")
-                .params(transactionId, account.id(), side, amount).update();
+                .params(transactionId, account.id().value(), side, amount.value()).update();
     }
 }
