@@ -132,6 +132,16 @@ class LedgerServiceTest {
     }
 
     @Test
+    void samePaymentSentTwiceAtTheSameTimeGetsOneResult() {
+        ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
+
+        var payments = startTogether(() -> pay("A1", 30_000), () -> pay("A1", 30_000));
+
+        assertThat(payments.get(0).join()).isEqualTo(payments.get(1).join());
+        assertThat(ledger.balanceOf(customer)).isEqualTo(70_000);
+    }
+
+    @Test
     void depositDoesNotWaitForAPaymentOfTheSameCustomer() {
         ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
 
