@@ -11,6 +11,18 @@ public class LedgerService {
         this.repository = repository;
     }
 
+    public long deposit(long bankCashId, long customerId, long amount, String reason, String createdBy) {
+        Account bankCash = repository.findAccount(bankCashId);
+        Account customer = repository.findAccount(customerId);
+        return repository.save(LedgerTransaction.deposit(bankCash, customer, amount, reason, createdBy));
+    }
+
+    public long payment(long customerId, long merchantId, long amount, String reason, String createdBy) {
+        Account customer = repository.findAccount(customerId);
+        Account merchant = repository.findAccount(merchantId);
+        return repository.save(LedgerTransaction.payment(customer, merchant, amount, reason, createdBy));
+    }
+
     /** Returns whole VND. */
     public long balanceOf(long accountId) {
         return repository.balanceOf(repository.findAccount(accountId));

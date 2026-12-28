@@ -28,4 +28,18 @@ class LedgerRepository {
                 .query((row, number) -> account.balance(row.getLong("debits"), row.getLong("credits")))
                 .single();
     }
+
+    long save(LedgerTransaction transaction) {
+        long id = jdbc.sql("INSERT INTO ledger_transaction (type, reason, created_by) VALUES (?, ?, ?) RETURNING id")
+                .params(transaction.type().name(), transaction.reason(), transaction.createdBy())
+                .query(Long.class).single();
+        insertLine(id, transaction.debit(), "DEBIT", transaction.amount());
+        insertLine(id, transaction.credit(), "CREDIT", transaction.amount());
+        return id;
+    }
+
+    private void insertLine(long transactionId, Account account, String side, long amount) {
+        jdbc.sql("INSERT INTO ledger_line (transaction_id, account_id, side, amount) VALUES (?, ?, ?, ?)")
+                .params(transactionId, account.id(), side, amount).update();
+    }
 }

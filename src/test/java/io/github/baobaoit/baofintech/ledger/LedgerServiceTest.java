@@ -47,6 +47,16 @@ class LedgerServiceTest {
         assertThat(ledger.balanceOf(customer)).isZero();
     }
 
+    @Test
+    void depositThenPaymentChangesEachBalance() {
+        ledger.deposit(cash, customer, 100_000, "Counter", "teller-1");
+        ledger.payment(customer, merchant, 30_000, "Coffee", "terminal-1");
+
+        assertThat(ledger.balanceOf(cash)).isEqualTo(100_000);
+        assertThat(ledger.balanceOf(customer)).isEqualTo(70_000);
+        assertThat(ledger.balanceOf(merchant)).isEqualTo(30_000);
+    }
+
     private long insertAccount(String type) {
         return jdbc.sql("INSERT INTO account (type) VALUES (?) RETURNING id")
                 .param(type).query(Long.class).single();
