@@ -57,6 +57,16 @@ record LedgerTransaction(
         return new LedgerTransaction(Type.PAYMENT, reason, createdBy, customer, merchant, amount);
     }
 
+    /**
+     * Tells whether the debited account holds enough money for this transaction.
+     *
+     * @param debitBalance the balance of the debited account before this transaction, in whole VND
+     * @return true when the balance is at least the amount
+     */
+    boolean isCoveredBy(long debitBalance) {
+        return debitBalance >= amount;
+    }
+
     private static void requireText(String value, String name) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(name + " is required");
