@@ -33,8 +33,8 @@ record LedgerTransaction(
     }
 
     LedgerTransaction {
-        requireText(reason, "reason");
-        requireText(createdBy, "createdBy");
+        RequiredText.check(reason, "reason");
+        RequiredText.check(createdBy, "createdBy");
         if (debit.id() == credit.id()) {
             throw new IllegalArgumentException("debit and credit use the same account: " + debit.id());
         }
@@ -65,11 +65,5 @@ record LedgerTransaction(
      */
     boolean isCoveredBy(long debitBalance) {
         return debitBalance >= amount;
-    }
-
-    static void requireText(String value, String name) {
-        if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException(name + " is required");
-        }
     }
 }
