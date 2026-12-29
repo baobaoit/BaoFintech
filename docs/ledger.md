@@ -273,6 +273,17 @@ the index and then with it, under the same conditions as above:
 The index stays, because every payment reads the balance of a customer. The
 merchant is the case for storing the balance.
 
+### A new plan for every balance read
+
+`balanceOf` runs `SET LOCAL plan_cache_mode = force_custom_plan` before it reads.
+Hypotheses, written before measuring:
+
+- The merchant is at least twice as fast as with a shared plan.
+- A customer gets slower by less than 1 ms, for one more trip to the database and
+  a new plan.
+- A deposit does not change, because it reads no balance.
+- A payment gets slower by less than 1 ms, because it reads one balance.
+
 ## Slices
 
 | # | Slice | Proof | Status |
