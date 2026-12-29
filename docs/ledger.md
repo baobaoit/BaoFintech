@@ -218,6 +218,21 @@ merchant, which makes 2 million lines. Hypotheses, written before measuring:
 - A customer, with 10 lines, takes almost as long, because PostgreSQL has to
   read the whole table to find them.
 
+Median of 11 reads, after 5 reads to warm up, in three separate runs:
+
+| Account | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| Merchant, 1 million lines | 61.7 ms | 61.9 ms | 64.5 ms |
+| Customer, 10 lines | 44.7 ms | 42.5 ms | 42.0 ms |
+
+Conditions: PostgreSQL 18 in Docker with default settings, on a machine with
+4 cores, one read at a time, and the table (130 MB) already in memory.
+
+Both hypotheses hold. The query plan shows that PostgreSQL reads all 2 million
+lines for either account. It also uses three processes for one read, so many
+reads at once will take longer than this. The next step is the index, because
+it helps every account with few lines.
+
 ## Slices
 
 | # | Slice | Proof | Status |
