@@ -28,6 +28,8 @@ transaction processing.
   such as `card` or `ledger`.
 - Write Javadoc only for what the code cannot show: why, units, limits, error
   behaviour, and repeated or concurrent calls. Try a clearer name first.
+- When a method has Javadoc, make it complete: a description and every `@param`,
+  `@return` and `@throws` that applies.
 
 ## Communication
 

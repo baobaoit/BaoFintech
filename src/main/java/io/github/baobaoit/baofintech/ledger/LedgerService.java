@@ -1,0 +1,133 @@
+package io.github.baobaoit.baofintech.ledger;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The only way for other packages to move money and read balances.
+ * {@code @Transactional} is on the class, so a new method cannot forget it.
+ *
+ * <p>A caller may already have a database transaction open. Payments and reversals then need it to use
+ * READ COMMITTED, the default, because the ledger joins it and cannot change its level.
+ */
+@Service
+@Transactional
+public class LedgerService {
+
+    private final LedgerRepository repository;
+
+    LedgerService(LedgerRepository repository) {
+        this.repository = repository;
+    }
+
+    /**
+     * Puts money into a customer's account, against the cash the bank received.
+     *
+     * <p>Sending the same code again returns the first result and moves no money. A deposit does not
+     * wait for payments of the same customer.
+     *
+     * @param request the code, reason and creator
+     * @param bankCashId the account for the cash the bank holds
+     * @param customerId the account that receives the money
+     * @param amount how much moves
+     * @return the id of the transaction that moved the money
+     * @throws IllegalArgumentException if an account does not exist or has the wrong type, or the code
+     *     was already used with a different type, account or amount
+     */
+    public long deposit(RequestInfo request, AccountId bankCashId, AccountId customerId, Amount amount) {
+        TransactionCode code = request.code();
+        Account bankCash = repository.findAccount(bankCashId);
+        Account customer = repository.findAccount(customerId);
+        LedgerTransaction deposit = LedgerTransaction.deposit(request, bankCash, customer, amount);
+        // No account is locked here. Saving the code first makes a repeat wait before it moves any money.
+        if (!repository.saveCode(code, ProcessedCode.of(deposit, null))) {
+            return repository.findCode(code).filter(first -> first.isFor(deposit))
+                    .orElseThrow(() -> alreadyUsed(code)).transactionId();
+        }
+        long transactionId = repository.save(deposit);
+        repository.completeCode(code, transactionId);
+        return transactionId;
+    }
+
+    /**
+     * Moves money from a customer to a merchant, unless the customer holds less than the amount.
+     *
+     * <p>Sending the same code again returns the first result, even a refusal, and moves no money.
+     * Payments from the same customer wait for each other, so together they cannot spend more than
+     * the balance.
+     *
+     * @param request the code, reason and creator
+     * @param customerId the account that pays
+     * @param merchantId the account that receives the money
+     * @param amount how much moves
+     * @return accepted with the id of the new transaction, or refused when no money moved
+     * @throws IllegalArgumentException if an account does not exist or has the wrong type, or the code
+     *     was already used with a different type, account or amount
+     * @throws IllegalStateException if the caller's database transaction does not use READ COMMITTED
+     */
+    public TransactionResult payment(RequestInfo request, AccountId customerId, AccountId merchantId, Amount amount) {
+        Account customer = repository.lockAccount(customerId);
+        Account merchant = repository.findAccount(merchantId);
+        LedgerTransaction payment = LedgerTransaction.payment(request, customer, merchant, amount);
+        return processOnce(request.code(), payment);
+    }
+
+    /**
+     * Moves the money of an earlier transaction back, unless the account that received it holds less
+     * than the amount by now.
+     *
+     * <p>Sending the same code again returns the first result, even a refusal, and moves no money.
+     * Reversals of one transaction wait for each other, so only one of them moves the money.
+     *
+     * @param request the code, reason and creator
+     * @param transactionId the transaction to reverse
+     * @return accepted with the id of the new transaction, or refused when no money moved
+     * @throws IllegalArgumentException if the transaction does not exist, is already reversed or is a
+     *     reversal itself, or the code was already used for a different request
+     * @throws IllegalStateException if the caller's database transaction does not use READ COMMITTED
+     */
+    public TransactionResult reverse(RequestInfo request, long transactionId) {
+        LedgerTransaction reversed = repository.findTransaction(transactionId);
+        LedgerTransaction reversal = LedgerTransaction.reversal(request, transactionId, reversed);
+        repository.lockAccount(reversal.debit().id());
+        return processOnce(request.code(), reversal);
+    }
+
+    // The caller must hold the lock of the debited account.
+    private TransactionResult processOnce(TransactionCode code, LedgerTransaction asked) {
+        ProcessedCode processed = repository.findCode(code).orElseGet(() -> process(code, asked));
+        if (!processed.isFor(asked)) {
+            throw alreadyUsed(code);
+        }
+        return processed.result();
+    }
+
+    private ProcessedCode process(TransactionCode code, LedgerTransaction asked) {
+        if (asked.reversedId() != null && repository.isReversed(asked.reversedId())) {
+            throw new IllegalArgumentException("transaction " + asked.reversedId() + " was already reversed");
+        }
+        boolean covered = asked.isCoveredBy(repository.balanceOf(asked.debit()));
+        ProcessedCode processed = ProcessedCode.of(asked, covered ? repository.save(asked) : null);
+        // A repeat waits for the lock of the debited account, so only a different request gets here.
+        if (!repository.saveCode(code, processed)) {
+            throw alreadyUsed(code);
+        }
+        return processed;
+    }
+
+    private static IllegalArgumentException alreadyUsed(TransactionCode code) {
+        return new IllegalArgumentException("code %s of %s was already used for a different request"
+                .formatted(code.value(), code.senderId()));
+    }
+
+    /**
+     * Reads the current balance of an account.
+     *
+     * @param accountId the account to read
+     * @return whole VND
+     * @throws IllegalArgumentException if the account does not exist
+     */
+    public long balanceOf(AccountId accountId) {
+        return repository.balanceOf(repository.findAccount(accountId));
+    }
+}

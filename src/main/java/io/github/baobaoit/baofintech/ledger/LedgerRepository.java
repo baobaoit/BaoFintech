@@ -1,0 +1,89 @@
+package io.github.baobaoit.baofintech.ledger;
+
+import java.util.Optional;
+
+/** What the ledger needs from storage, without saying how it is stored. */
+interface LedgerRepository {
+
+    /**
+     * Reads one account.
+     *
+     * @param id the account id
+     * @return the account, never null
+     * @throws IllegalArgumentException if the account does not exist
+     */
+    Account findAccount(AccountId id);
+
+    /**
+     * Reads one account and locks it until the current database transaction ends. Another caller
+     * that locks the same account waits, so read the balance only after this returns.
+     *
+     * @param id the account id
+     * @return the account, never null
+     * @throws IllegalArgumentException if the account does not exist
+     * @throws IllegalStateException if the database transaction would not see what others saved while
+     *     this waited
+     */
+    Account lockAccount(AccountId id);
+
+    /**
+     * Works out the balance from every saved line of the account.
+     *
+     * @param account an account that exists
+     * @return whole VND, zero when the account has no lines
+     */
+    long balanceOf(Account account);
+
+    /**
+     * Saves the transaction with its debit and credit lines. The caller must run this in a database
+     * transaction, or a failure can leave only some of them saved.
+     *
+     * @param transaction the money movement to save
+     * @return the id given to the saved transaction
+     */
+    long save(LedgerTransaction transaction);
+
+    /**
+     * Reads one saved transaction with its accounts and amount.
+     *
+     * @param id the transaction id
+     * @return the transaction, never null
+     * @throws IllegalArgumentException if the transaction does not exist
+     */
+    LedgerTransaction findTransaction(long id);
+
+    /**
+     * Tells whether a reversal of the transaction is saved.
+     *
+     * @param transactionId the transaction that may have been reversed
+     * @return true when its money was already moved back
+     */
+    boolean isReversed(long transactionId);
+
+    /**
+     * Looks up what a code was used for.
+     *
+     * @param code the code to look for
+     * @return empty when the code has no answer yet
+     */
+    Optional<ProcessedCode> findCode(TransactionCode code);
+
+    /**
+     * Remembers the answer to a code, in the same database transaction as the money movement. Waits
+     * when another database transaction is saving the same code.
+     *
+     * @param code the code that was sent
+     * @param processed what it asked for and the answer
+     * @return false when the code already has an answer, so the caller must undo any money it moved
+     */
+    boolean saveCode(TransactionCode code, ProcessedCode processed);
+
+    /**
+     * Fills in the transaction of a code that was saved before its money moved. The caller must do
+     * both in one database transaction, because a code without a transaction means refused.
+     *
+     * @param code a code that was saved without a transaction
+     * @param transactionId the transaction that moved the money
+     */
+    void completeCode(TransactionCode code, long transactionId);
+}
