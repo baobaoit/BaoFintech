@@ -3,9 +3,9 @@
 The ledger records every movement of money and answers how much each account
 holds. It comes first because card payments need a balance to check.
 
-The balance here is the **ledger balance**: money that has already moved. Money
-held for a card payment, and the available balance left after holds, belong to
-`card`.
+The balance here is the **ledger balance**: money that has already moved. The
+**available balance** is what is left of it after [holds](#holds), which are
+designed here but not built yet.
 
 Read this file before working on the ledger. Update it in the pull request that
 changes a decision or finishes a slice.
@@ -83,7 +83,35 @@ date by the time the lines are written.
 A deposit locks no account, so it writes the code before the lines instead of
 checking for it.
 
+## Holds
+
+Not built yet. The slices are in [card.md](card.md#slices).
+
+A hold promises part of a customer's money to one merchant. No money has moved,
+so it is a row in its own table and not a debit or credit line.
+
+- Available balance = ledger balance minus the holds that are open and have not
+  ended. Every hold, payment and reversal checks it after locking the account.
+- A hold records the customer, the merchant, the amount and when it ends.
+- Collecting writes the two lines and closes the hold in one database
+  transaction. It is a wrong request if the merchant is another one, the amount
+  is above the hold, or the hold was already collected.
+- Within its time, a hold always covers the merchant. After that, the merchant is
+  paid only if the available balance is enough.
+- Holds and collections are processed once per code, like every other request.
+
 ## Decisions
+
+### Holds: kept in the ledger
+
+| Option | Why it was or was not chosen |
+|---|---|
+| In `ledger` | Chosen: every way of spending respects them, and the account is already locked here |
+| In `card` | Rejected: money spent without the card would ignore them |
+| In a module between `card` and `ledger` | Rejected: one more layer, and a direct call to the ledger would still ignore them |
+
+A hold ends by its time, compared on each read. A nightly job that closes holds
+was rejected: when it fails, customers cannot use their money.
 
 ### Model: business rules live in domain objects
 
