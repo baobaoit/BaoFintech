@@ -8,4 +8,10 @@ package io.github.baobaoit.baofintech.ledger;
  * @param creator who or what asked for it; may differ when the request is sent again
  */
 public record RequestInfo(TransactionCode code, Reason reason, Creator creator) {
+
+    public RequestInfo {
+        if (code == null || reason == null || creator == null) {
+            throw new IllegalArgumentException("code, reason and creator are required");
+        }
+    }
 }

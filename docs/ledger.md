@@ -54,6 +54,8 @@ the back office.
   transaction instead, so that nobody has to explain a chain of reversals.
 - Customer and merchant balances never go below zero. A transaction without
   enough money is refused and writes no lines.
+- One transaction moves at most 1,000 billion VND. A mistyped amount without a
+  limit could make a balance too large to read, and a reversal has to read it.
 - The sender creates the transaction code before the first attempt and reuses it
   for every retry. A code created by the ledger would not work: when the
   response is lost, the sender never learns it.
@@ -90,7 +92,7 @@ checking for it.
 | `TransactionResult` | The answer to a payment or a reversal: accepted or refused |
 | `TransactionCode` | The sender id and code that name one request |
 | `RequestInfo` | What every request brings: its code, a `Reason` and a `Creator` |
-| `AccountId`, `Amount` | Which account, and how much money moves, always above zero |
+| `AccountId`, `Amount` | Which account, and how much money moves, above zero and within the limit |
 | `ProcessedCode` | What a code asked for and the answer it got |
 | `LedgerRepository` | An interface: what the ledger needs from storage |
 | `JdbcLedgerRepository` | All SQL, through `JdbcClient` |
