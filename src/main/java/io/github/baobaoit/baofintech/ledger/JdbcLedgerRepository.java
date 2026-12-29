@@ -27,6 +27,9 @@ class JdbcLedgerRepository implements LedgerRepository {
     // Reads every line of the account, so it gets slower as lines accumulate.
     @Override
     public long balanceOf(Account account) {
+        // PostgreSQL would soon share one plan between all accounts. It expects few lines, which is slow for
+        // a merchant with many. This works only inside a transaction, and lasts until the transaction ends.
+        jdbc.sql("SET LOCAL plan_cache_mode = force_custom_plan").update();
         return jdbc.sql("""
                         SELECT coalesce(sum(amount) FILTER (WHERE side = 'DEBIT'), 0) AS debits,
                                coalesce(sum(amount) FILTER (WHERE side = 'CREDIT'), 0) AS credits
