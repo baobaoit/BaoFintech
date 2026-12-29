@@ -115,7 +115,7 @@ balance stays a plain number, because it can be zero.
 A wrong request, such as an unknown account or a code reused for different
 content, is still an exception.
 
-### Balance: add up the lines first, store it later
+### Balance: add up the lines on each read
 
 | Option | For | Against |
 |---|---|---|
@@ -123,8 +123,24 @@ content, is still an exception.
 | The same, with an index on the account | Also always matches, and reads only the lines of that account | Slower as the lines of that account accumulate |
 | Store the balance next to the lines | Fast at any size | Two sources that a bug can make differ |
 
-Start with adding up the lines and measure. Then add the index and measure
-again. Store the balance only if the numbers show that it is still needed.
+The index was chosen after measuring. The balance is not stored: a payment reads
+only the balance of the customer, who has few lines, and a stored balance would
+make payments to the same merchant wait for each other. Look at this again when
+merchant balances are read often, or when reading one takes too long.
+
+PostgreSQL chooses how to read before it runs a statement, which is called a
+plan. After a few reads it shares one plan between all accounts. That plan
+expects few lines, which is slow for a merchant with many, so every balance read
+asks for a new plan.
+
+| Where to ask for a new plan | Why it was or was not chosen |
+|---|---|
+| `SET LOCAL` in `balanceOf` | Chosen: next to the statement that needs it, and it ends with the transaction |
+| A setting on every connection | Rejected: also plans every other statement anew, and a deposit took 1.25 ms instead of 0.95 ms |
+| `setPrepareThreshold(0)` in the JDBC driver | Rejected: a payment is about 0.25 ms faster, but the code would depend on the PostgreSQL driver |
+
+The numbers in this table come from a separate trial of three rounds. `SET LOCAL`
+works only inside a transaction, which `LedgerService` always opens.
 
 ### Concurrency: lock the debited account row in PostgreSQL
 
@@ -270,8 +286,36 @@ the index and then with it, under the same conditions as above:
   In `EXPLAIN ANALYZE`, which is slower than a normal read, it took 180 to 270 ms
   against 90 to 110 ms for the whole table.
 
-The index stays, because every payment reads the balance of a customer. The
-merchant is the case for storing the balance.
+The index stays, because every payment reads the balance of a customer. The next
+step is a new plan for every balance read, because it helps the merchant.
+
+### A new plan for every balance read
+
+`balanceOf` runs `SET LOCAL plan_cache_mode = force_custom_plan` before it reads.
+Hypotheses, written before measuring:
+
+- The merchant is at least twice as fast as with a shared plan.
+- A customer gets slower by less than 1 ms, for one more trip to the database and
+  a new plan.
+- A deposit does not change, because it reads no balance.
+- A payment gets slower by less than 1 ms, because it reads one balance.
+
+Median of 51 runs, after 10 runs to warm up. Three rounds, each measured with the
+shared plan and then with a new plan. The machine was faster than in the
+measurements above, so compare only the numbers in this table:
+
+| Action | Shared plan | New plan | Hypothesis |
+|---|---|---|---|
+| Read the merchant, 1 million lines | 140.4, 139.4, 136.5 ms | 52.1, 43.8, 45.8 ms | Holds: about 3 times faster |
+| Read the customer, 10 lines | 0.81, 0.70, 0.70 ms | 0.91, 0.89, 0.90 ms | Holds: 0.1 to 0.2 ms slower |
+| Deposit | 1.77, 1.57, 1.57 ms | 1.87, 1.62, 1.66 ms | Holds: up to 0.1 ms apart, less than runs of one round differ |
+| Payment | 1.85, 1.75, 1.72 ms | 2.16, 2.02, 2.06 ms | Holds: about 0.3 ms slower |
+
+The database ran on the same machine. The extra trip costs more when it runs on
+another one.
+
+A balance is still added up on each read, so a merchant keeps getting slower as
+its lines accumulate.
 
 ## Slices
 
@@ -281,4 +325,4 @@ merchant is the case for storing the balance.
 | 2 | Refuse when money is short, lock the account | Two payments of 80,000 on 100,000 at once: only one succeeds | Done |
 | 3 | Process each code once | The same code sent twice moves the money once | Done |
 | 4 | Reversal | A wrong debit of 500,000 is reversed and the balance is restored; a second reversal is refused | Done |
-| 5 | Measure with 1 million lines, add an index, then store the balance if it is still needed | Numbers before and after each step, and a stored balance equals the sum of lines | In progress |
+| 5 | Measure with 1 million lines, add an index, then plan each balance read anew | Numbers before and after each step | Done |

@@ -65,6 +65,21 @@ class LedgerServiceTest {
         assertThat(ledger.balanceOf(merchant)).isEqualTo(30_000);
     }
 
+    // A shared plan expects few lines, which makes reading a merchant with many lines slow.
+    @Test
+    void readsEachBalanceWithItsOwnPlan() {
+        Long sharedPlans = transaction.execute(status -> {
+            // The driver prepares a statement after 5 uses, and PostgreSQL may share its plan after 5 more.
+            for (int read = 0; read < 20; read++) {
+                ledger.balanceOf(merchant);
+            }
+            return jdbc.sql("SELECT generic_plans FROM pg_prepared_statements WHERE statement LIKE ?")
+                    .param("%FROM ledger_line WHERE account_id%").query(Long.class).single();
+        });
+
+        assertThat(sharedPlans).isZero();
+    }
+
     @Test
     void recordsTheReasonAndTheCreator() {
         deposit("B1", 100_000);
