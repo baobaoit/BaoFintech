@@ -120,10 +120,11 @@ content, is still an exception.
 | Option | For | Against |
 |---|---|---|
 | Add up the lines on each read | Always matches the ledger | Slower as lines accumulate |
+| The same, with an index on the account | Also always matches, and reads only the lines of that account | Slower as the lines of that account accumulate |
 | Store the balance next to the lines | Fast at any size | Two sources that a bug can make differ |
 
-Start with adding up the lines, measure, then store the balance and measure
-again. Hypothesis to test: adding up 1 million lines takes about 100 ms.
+Start with adding up the lines and measure. Then add the index and measure
+again. Store the balance only if the numbers show that it is still needed.
 
 ### Concurrency: lock the debited account row in PostgreSQL
 
@@ -206,6 +207,17 @@ payment does.
 - This is closer to a subledger, which holds one record per customer account,
   than to a general ledger, which holds the bank's totals.
 
+## Measurements
+
+### Balance by adding up lines, without an index
+
+`LedgerBalanceBenchmark` saves 1 million payments from 100,000 customers to one
+merchant, which makes 2 million lines. Hypotheses, written before measuring:
+
+- The merchant, with 1 million lines, takes about 100 ms.
+- A customer, with 10 lines, takes almost as long, because PostgreSQL has to
+  read the whole table to find them.
+
 ## Slices
 
 | # | Slice | Proof | Status |
@@ -214,4 +226,4 @@ payment does.
 | 2 | Refuse when money is short, lock the account | Two payments of 80,000 on 100,000 at once: only one succeeds | Done |
 | 3 | Process each code once | The same code sent twice moves the money once | Done |
 | 4 | Reversal | A wrong debit of 500,000 is reversed and the balance is restored; a second reversal is refused | Done |
-| 5 | Measure with 1 million lines, then store the balance | Numbers before and after, and the stored balance equals the sum of lines | To do |
+| 5 | Measure with 1 million lines, add an index, then store the balance if it is still needed | Numbers before and after each step, and a stored balance equals the sum of lines | In progress |
