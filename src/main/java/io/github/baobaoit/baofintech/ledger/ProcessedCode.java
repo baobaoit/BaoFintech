@@ -24,7 +24,7 @@ record ProcessedCode(
         return equals(of(asked, transactionId));
     }
 
-    PaymentResult paymentResult() {
-        return transactionId == null ? new PaymentResult.Refused() : new PaymentResult.Accepted(transactionId);
+    TransactionResult result() {
+        return transactionId == null ? new TransactionResult.Refused() : new TransactionResult.Accepted(transactionId);
     }
 }

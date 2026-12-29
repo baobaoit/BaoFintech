@@ -61,7 +61,7 @@ public class LedgerService {
      * @throws IllegalArgumentException if an account does not exist or has the wrong type, or the code
      *     was already used with a different type, account or amount
      */
-    public PaymentResult payment(RequestInfo request, AccountId customerId, AccountId merchantId, Amount amount) {
+    public TransactionResult payment(RequestInfo request, AccountId customerId, AccountId merchantId, Amount amount) {
         Account customer = repository.lockAccount(customerId);
         Account merchant = repository.findAccount(merchantId);
         LedgerTransaction payment = LedgerTransaction.payment(request, customer, merchant, amount);
@@ -81,7 +81,7 @@ public class LedgerService {
      * @throws IllegalArgumentException if the transaction does not exist, is already reversed or is a
      *     reversal itself, or the code was already used for a different request
      */
-    public PaymentResult reverse(RequestInfo request, long transactionId) {
+    public TransactionResult reverse(RequestInfo request, long transactionId) {
         LedgerTransaction reversed = repository.findTransaction(transactionId);
         LedgerTransaction reversal = LedgerTransaction.reversal(request, transactionId, reversed);
         repository.lockAccount(reversal.debit().id());
@@ -89,12 +89,12 @@ public class LedgerService {
     }
 
     // The caller must hold the lock of the debited account.
-    private PaymentResult processOnce(TransactionCode code, LedgerTransaction asked) {
+    private TransactionResult processOnce(TransactionCode code, LedgerTransaction asked) {
         ProcessedCode processed = repository.findCode(code).orElseGet(() -> process(code, asked));
         if (!processed.isFor(asked)) {
             throw alreadyUsed(code);
         }
-        return processed.paymentResult();
+        return processed.result();
     }
 
     private ProcessedCode process(TransactionCode code, LedgerTransaction asked) {

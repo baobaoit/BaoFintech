@@ -87,7 +87,7 @@ checking for it.
 |---|---|
 | `Account` | How debits and credits change its balance |
 | `LedgerTransaction` | What makes a transaction valid, and whether a balance covers it |
-| `PaymentResult` | The answer to a payment or a reversal: accepted or refused |
+| `TransactionResult` | The answer to a payment or a reversal: accepted or refused |
 | `TransactionCode` | The sender id and code that name one request |
 | `RequestInfo` | What every request brings: its code, a `Reason` and a `Creator` |
 | `AccountId`, `Amount` | Which account, and how much money moves, always above zero |

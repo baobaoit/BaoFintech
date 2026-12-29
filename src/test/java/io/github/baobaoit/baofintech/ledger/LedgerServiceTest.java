@@ -78,9 +78,9 @@ class LedgerServiceTest {
     void acceptsPaymentOfTheWholeBalance() {
         long deposit = deposit("B1", 100_000);
 
-        PaymentResult result = pay("A1", 100_000);
+        TransactionResult result = pay("A1", 100_000);
 
-        assertThat(result).isEqualTo(new PaymentResult.Accepted(deposit + 1));
+        assertThat(result).isEqualTo(new TransactionResult.Accepted(deposit + 1));
         assertThat(ledger.balanceOf(customer)).isZero();
     }
 
@@ -88,9 +88,9 @@ class LedgerServiceTest {
     void refusesPaymentAboveTheBalanceAndMovesNoMoney() {
         deposit("B1", 100_000);
 
-        PaymentResult result = pay("A1", 120_000);
+        TransactionResult result = pay("A1", 120_000);
 
-        assertThat(result).isEqualTo(new PaymentResult.Refused());
+        assertThat(result).isEqualTo(new TransactionResult.Refused());
         assertThat(countRows()).isEqualTo("transactions=1, lines=2");
     }
 
@@ -98,19 +98,19 @@ class LedgerServiceTest {
     void acceptsOnlyOneOfTwoPaymentsAtTheSameTime() {
         deposit("B1", 100_000);
 
-        List<CompletableFuture<PaymentResult>> payments =
+        List<CompletableFuture<TransactionResult>> payments =
                 startTogether(() -> pay("A1", 80_000), () -> pay("A2", 80_000));
-        List<PaymentResult> results = payments.stream().map(CompletableFuture::join).toList();
+        List<TransactionResult> results = payments.stream().map(CompletableFuture::join).toList();
 
         assertThat(ledger.balanceOf(customer)).isEqualTo(20_000);
-        assertThat(results).containsOnlyOnce(new PaymentResult.Refused());
+        assertThat(results).containsOnlyOnce(new TransactionResult.Refused());
     }
 
     @Test
     void sendingAPaymentAgainMovesTheMoneyOnce() {
         deposit("B1", 100_000);
 
-        PaymentResult first = pay("A1", 30_000);
+        TransactionResult first = pay("A1", 30_000);
 
         assertThat(pay("A1", 30_000)).isEqualTo(first);
         assertThat(ledger.balanceOf(customer)).isEqualTo(70_000);
@@ -122,7 +122,7 @@ class LedgerServiceTest {
         pay("A1", 120_000);
         deposit("B2", 50_000);
 
-        assertThat(pay("A1", 120_000)).isEqualTo(new PaymentResult.Refused());
+        assertThat(pay("A1", 120_000)).isEqualTo(new TransactionResult.Refused());
         assertThat(ledger.balanceOf(customer)).isEqualTo(150_000);
     }
 
@@ -145,7 +145,7 @@ class LedgerServiceTest {
     void samePaymentSentTwiceAtTheSameTimeGetsOneResult() {
         deposit("B1", 100_000);
 
-        List<CompletableFuture<PaymentResult>> payments =
+        List<CompletableFuture<TransactionResult>> payments =
                 startTogether(() -> pay("A1", 30_000), () -> pay("A1", 30_000));
 
         assertThat(payments.get(0).join()).isEqualTo(payments.get(1).join());
@@ -158,7 +158,7 @@ class LedgerServiceTest {
         deposit("B1", 100_000);
         deposit("B2", other, 100_000);
 
-        List<CompletableFuture<PaymentResult>> payments =
+        List<CompletableFuture<TransactionResult>> payments =
                 startTogether(() -> pay("A1", 30_000), () -> pay("A1", other, 30_000));
         List<String> outcomes = payments.stream().map(payment -> payment.handle((result, error) ->
                 error == null ? "moved" : error.getCause().getMessage()).join()).toList();
@@ -241,11 +241,11 @@ class LedgerServiceTest {
     @Test
     void reversalGivesTheMoneyBackOnce() {
         deposit("B1", 500_000);
-        long wrongPayment = ((PaymentResult.Accepted) pay("A1", 500_000)).transactionId();
+        long wrongPayment = ((TransactionResult.Accepted) pay("A1", 500_000)).transactionId();
 
-        PaymentResult first = reverse("R1", wrongPayment);
+        TransactionResult first = reverse("R1", wrongPayment);
 
-        assertThat(first).isEqualTo(new PaymentResult.Accepted(wrongPayment + 1));
+        assertThat(first).isEqualTo(new TransactionResult.Accepted(wrongPayment + 1));
         assertThat(reverse("R1", wrongPayment)).isEqualTo(first);
         assertThat(ledger.balanceOf(customer)).isEqualTo(500_000);
         assertThat(ledger.balanceOf(merchant)).isZero();
@@ -256,7 +256,7 @@ class LedgerServiceTest {
         long deposit = deposit("B1", 100_000);
         pay("A1", 30_000);
 
-        assertThat(reverse("R1", deposit)).isEqualTo(new PaymentResult.Refused());
+        assertThat(reverse("R1", deposit)).isEqualTo(new TransactionResult.Refused());
         assertThat(ledger.balanceOf(customer)).isEqualTo(70_000);
     }
 
@@ -272,7 +272,7 @@ class LedgerServiceTest {
 
     @Test
     void refusesToReverseASavedReversal() {
-        long reversal = ((PaymentResult.Accepted) reverse("R1", deposit("B1", 100_000))).transactionId();
+        long reversal = ((TransactionResult.Accepted) reverse("R1", deposit("B1", 100_000))).transactionId();
 
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> reverse("R2", reversal))
@@ -303,7 +303,7 @@ class LedgerServiceTest {
         long deposit = deposit("B1", 100_000);
         deposit("B2", 100_000);
 
-        List<CompletableFuture<PaymentResult>> reversals =
+        List<CompletableFuture<TransactionResult>> reversals =
                 startTogether(() -> reverse("R1", deposit), () -> reverse("R2", deposit));
         List<String> outcomes = reversals.stream().map(reversal -> reversal.handle((result, error) ->
                 error == null ? "moved" : error.getCause().getMessage()).join()).toList();
@@ -325,15 +325,15 @@ class LedgerServiceTest {
         return ledger.deposit(request("teller-1", code), cash, receiver, new Amount(amount));
     }
 
-    private PaymentResult pay(String code, long amount) {
+    private TransactionResult pay(String code, long amount) {
         return pay(code, customer, amount);
     }
 
-    private PaymentResult pay(String code, AccountId payer, long amount) {
+    private TransactionResult pay(String code, AccountId payer, long amount) {
         return ledger.payment(request("terminal-1", code), payer, merchant, new Amount(amount));
     }
 
-    private PaymentResult reverse(String code, long transactionId) {
+    private TransactionResult reverse(String code, long transactionId) {
         return ledger.reverse(request("office", code), transactionId);
     }
 
