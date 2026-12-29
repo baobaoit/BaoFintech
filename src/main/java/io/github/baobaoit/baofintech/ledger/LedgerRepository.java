@@ -21,6 +21,8 @@ interface LedgerRepository {
      * @param id the account id
      * @return the account, never null
      * @throws IllegalArgumentException if the account does not exist
+     * @throws IllegalStateException if the database transaction would not see what others saved while
+     *     this waited
      */
     Account lockAccount(AccountId id);
 

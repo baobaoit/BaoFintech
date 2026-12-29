@@ -3,6 +3,7 @@ package io.github.baobaoit.baofintech.ledger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.awaitility.Awaitility.await;
 
 import io.github.baobaoit.baofintech.PostgresTestConfiguration;
@@ -17,6 +18,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -119,6 +121,23 @@ class LedgerServiceTest {
 
         assertThat(ledger.balanceOf(customer)).isEqualTo(20_000);
         assertThat(results).containsOnlyOnce(new TransactionResult.Refused());
+    }
+
+    @Test
+    void refusesAPaymentThatWouldReadAnOldBalance() {
+        deposit("B1", 100_000);
+        TransactionTemplate repeatableRead = new TransactionTemplate(transaction.getTransactionManager());
+        repeatableRead.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+
+        assertThatIllegalStateException()
+                .isThrownBy(() -> repeatableRead.executeWithoutResult(status -> {
+                    // The first read decides which balance this transaction sees until it ends.
+                    ledger.balanceOf(customer);
+                    CompletableFuture.runAsync(() -> pay("A1", 80_000)).join();
+                    pay("A2", 80_000);
+                }))
+                .withMessage("moving money needs READ COMMITTED, not repeatable read");
+        assertThat(ledger.balanceOf(customer)).isEqualTo(20_000);
     }
 
     @Test

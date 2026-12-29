@@ -162,6 +162,12 @@ through a foreign key.
 together, but at the default isolation level two transactions can still read the
 same balance.
 
+The lock alone is not enough either. `LedgerService` joins a database transaction
+that its caller has open, and uses its isolation level. At `REPEATABLE READ` or
+above, that transaction keeps seeing the balance from before the lock, so two
+payments of 80,000 on 100,000 could both succeed. `lockAccount` therefore refuses
+every level except `READ COMMITTED`, the default.
+
 The primary key on sender id and transaction code is the last line of defence
 against processing a code twice. This matters most for deposits, which take no
 lock, and for one code sent for two customers, whose locks do not meet. A unique

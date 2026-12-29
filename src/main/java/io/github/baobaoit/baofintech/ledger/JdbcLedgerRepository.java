@@ -15,13 +15,24 @@ class JdbcLedgerRepository implements LedgerRepository {
 
     @Override
     public Account findAccount(AccountId id) {
-        return readAccount("SELECT type FROM account WHERE id = ?", id);
+        return jdbc.sql("SELECT type FROM account WHERE id = ?").param(id.value())
+                .query((row, number) -> new Account(id, Account.Type.valueOf(row.getString("type"))))
+                .optional().orElseThrow(() -> unknown(id));
     }
 
     // FOR UPDATE would also make deposits wait: their lines check the account through a foreign key.
     @Override
     public Account lockAccount(AccountId id) {
-        return readAccount("SELECT type FROM account WHERE id = ? FOR NO KEY UPDATE", id);
+        return jdbc.sql("""
+                        SELECT type, current_setting('transaction_isolation') AS isolation
+                        FROM account WHERE id = ? FOR NO KEY UPDATE
+                        """)
+                .param(id.value())
+                .query((row, number) -> {
+                    requireReadCommitted(row.getString("isolation"));
+                    return new Account(id, Account.Type.valueOf(row.getString("type")));
+                })
+                .optional().orElseThrow(() -> unknown(id));
     }
 
     // Reads every line of the account, so it gets slower as lines accumulate.
@@ -112,10 +123,15 @@ class JdbcLedgerRepository implements LedgerRepository {
                 .params(transactionId, code.senderId(), code.value()).update();
     }
 
-    private Account readAccount(String sql, AccountId id) {
-        return jdbc.sql(sql).param(id.value())
-                .query((row, number) -> new Account(id, Account.Type.valueOf(row.getString("type")))).optional()
-                .orElseThrow(() -> new IllegalArgumentException("account does not exist: " + id.value()));
+    // Any stricter level keeps showing the balance from before the wait for the lock.
+    private static void requireReadCommitted(String isolation) {
+        if (!isolation.equals("read committed")) {
+            throw new IllegalStateException("moving money needs READ COMMITTED, not " + isolation);
+        }
+    }
+
+    private static IllegalArgumentException unknown(AccountId id) {
+        return new IllegalArgumentException("account does not exist: " + id.value());
     }
 
     private void insertLine(long transactionId, Account account, String side, Amount amount) {

@@ -6,6 +6,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The only way for other packages to move money and read balances.
  * {@code @Transactional} is on the class, so a new method cannot forget it.
+ *
+ * <p>A caller may already have a database transaction open. Payments and reversals then need it to use
+ * READ COMMITTED, the default, because the ledger joins it and cannot change its level.
  */
 @Service
 @Transactional
@@ -60,6 +63,7 @@ public class LedgerService {
      * @return accepted with the id of the new transaction, or refused when no money moved
      * @throws IllegalArgumentException if an account does not exist or has the wrong type, or the code
      *     was already used with a different type, account or amount
+     * @throws IllegalStateException if the caller's database transaction does not use READ COMMITTED
      */
     public TransactionResult payment(RequestInfo request, AccountId customerId, AccountId merchantId, Amount amount) {
         Account customer = repository.lockAccount(customerId);
@@ -80,6 +84,7 @@ public class LedgerService {
      * @return accepted with the id of the new transaction, or refused when no money moved
      * @throws IllegalArgumentException if the transaction does not exist, is already reversed or is a
      *     reversal itself, or the code was already used for a different request
+     * @throws IllegalStateException if the caller's database transaction does not use READ COMMITTED
      */
     public TransactionResult reverse(RequestInfo request, long transactionId) {
         LedgerTransaction reversed = repository.findTransaction(transactionId);
