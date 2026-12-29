@@ -39,8 +39,12 @@ class JdbcLedgerRepository implements LedgerRepository {
 
     @Override
     public long save(LedgerTransaction transaction) {
-        long id = jdbc.sql("INSERT INTO ledger_transaction (type, reason, created_by) VALUES (?, ?, ?) RETURNING id")
-                .params(transaction.type().name(), transaction.reason().value(), transaction.creator().value())
+        long id = jdbc.sql("""
+                        INSERT INTO ledger_transaction (type, reason, created_by, reversed_transaction_id)
+                        VALUES (?, ?, ?, ?) RETURNING id
+                        """)
+                .params(transaction.type().name(), transaction.reason().value(), transaction.creator().value(),
+                        transaction.reversedId())
                 .query(Long.class).single();
         insertLine(id, transaction.debit(), "DEBIT", transaction.amount());
         insertLine(id, transaction.credit(), "CREDIT", transaction.amount());
@@ -48,9 +52,37 @@ class JdbcLedgerRepository implements LedgerRepository {
     }
 
     @Override
+    public LedgerTransaction findTransaction(long id) {
+        return jdbc.sql("""
+                        SELECT t.type, t.reason, t.created_by, t.reversed_transaction_id, debit.amount,
+                               debit.account_id AS debit_id, credit.account_id AS credit_id
+                        FROM ledger_transaction t
+                        JOIN ledger_line debit ON debit.transaction_id = t.id AND debit.side = 'DEBIT'
+                        JOIN ledger_line credit ON credit.transaction_id = t.id AND credit.side = 'CREDIT'
+                        WHERE t.id = ?
+                        """)
+                .param(id)
+                .query((row, number) -> new LedgerTransaction(
+                        LedgerTransaction.Type.valueOf(row.getString("type")),
+                        new Reason(row.getString("reason")), new Creator(row.getString("created_by")),
+                        findAccount(new AccountId(row.getLong("debit_id"))),
+                        findAccount(new AccountId(row.getLong("credit_id"))),
+                        new Amount(row.getLong("amount")), row.getObject("reversed_transaction_id", Long.class)))
+                .optional()
+                .orElseThrow(() -> new IllegalArgumentException("transaction does not exist: " + id));
+    }
+
+    @Override
+    public boolean isReversed(long transactionId) {
+        return jdbc.sql("SELECT EXISTS (SELECT FROM ledger_transaction WHERE reversed_transaction_id = ?)")
+                .param(transactionId).query(Boolean.class).single();
+    }
+
+    @Override
     public Optional<ProcessedCode> findCode(TransactionCode code) {
         return jdbc.sql("""
-                        SELECT type, debit_account_id, credit_account_id, amount, transaction_id
+                        SELECT type, debit_account_id, credit_account_id, amount,
+                               reversed_transaction_id AS reversed_id, transaction_id
                         FROM processed_code WHERE sender_id = ? AND code = ?
                         """)
                 .params(code.senderId(), code.value()).query(ProcessedCode.class).optional();
@@ -60,12 +92,14 @@ class JdbcLedgerRepository implements LedgerRepository {
     public boolean saveCode(TransactionCode code, ProcessedCode processed) {
         return jdbc.sql("""
                         INSERT INTO processed_code
-                            (sender_id, code, type, debit_account_id, credit_account_id, amount, transaction_id)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                            (sender_id, code, type, debit_account_id, credit_account_id, amount,
+                             reversed_transaction_id, transaction_id)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                         ON CONFLICT (sender_id, code) DO NOTHING
                         """)
                 .params(code.senderId(), code.value(), processed.type().name(), processed.debitAccountId(),
-                        processed.creditAccountId(), processed.amount(), processed.transactionId())
+                        processed.creditAccountId(), processed.amount(), processed.reversedId(),
+                        processed.transactionId())
                 .update() == 1;
     }
 

@@ -42,6 +42,23 @@ interface LedgerRepository {
     long save(LedgerTransaction transaction);
 
     /**
+     * Reads one saved transaction with its accounts and amount.
+     *
+     * @param id the transaction id
+     * @return the transaction, never null
+     * @throws IllegalArgumentException if the transaction does not exist
+     */
+    LedgerTransaction findTransaction(long id);
+
+    /**
+     * Tells whether a reversal of the transaction is saved.
+     *
+     * @param transactionId the transaction that may have been reversed
+     * @return true when its money was already moved back
+     */
+    boolean isReversed(long transactionId);
+
+    /**
      * Looks up what a code was used for.
      *
      * @param code the code to look for

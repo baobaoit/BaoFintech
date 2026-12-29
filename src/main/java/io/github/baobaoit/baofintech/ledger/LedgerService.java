@@ -62,21 +62,48 @@ public class LedgerService {
      *     was already used with a different type, account or amount
      */
     public PaymentResult payment(RequestInfo request, AccountId customerId, AccountId merchantId, Amount amount) {
-        TransactionCode code = request.code();
         Account customer = repository.lockAccount(customerId);
         Account merchant = repository.findAccount(merchantId);
         LedgerTransaction payment = LedgerTransaction.payment(request, customer, merchant, amount);
-        ProcessedCode processed = repository.findCode(code).orElseGet(() -> process(code, payment));
-        if (!processed.isFor(payment)) {
+        return processOnce(request.code(), payment);
+    }
+
+    /**
+     * Moves the money of an earlier transaction back, unless the account that received it holds less
+     * than the amount by now.
+     *
+     * <p>Sending the same code again returns the first result, even a refusal, and moves no money.
+     * Reversals of one transaction wait for each other, so only one of them moves the money.
+     *
+     * @param request the code, reason and creator
+     * @param transactionId the transaction to reverse
+     * @return accepted with the id of the new transaction, or refused when no money moved
+     * @throws IllegalArgumentException if the transaction does not exist, is already reversed or is a
+     *     reversal itself, or the code was already used for a different request
+     */
+    public PaymentResult reverse(RequestInfo request, long transactionId) {
+        LedgerTransaction reversed = repository.findTransaction(transactionId);
+        LedgerTransaction reversal = LedgerTransaction.reversal(request, transactionId, reversed);
+        repository.lockAccount(reversal.debit().id());
+        return processOnce(request.code(), reversal);
+    }
+
+    // The caller must hold the lock of the debited account.
+    private PaymentResult processOnce(TransactionCode code, LedgerTransaction asked) {
+        ProcessedCode processed = repository.findCode(code).orElseGet(() -> process(code, asked));
+        if (!processed.isFor(asked)) {
             throw alreadyUsed(code);
         }
         return processed.paymentResult();
     }
 
-    private ProcessedCode process(TransactionCode code, LedgerTransaction payment) {
-        boolean covered = payment.isCoveredBy(repository.balanceOf(payment.debit()));
-        ProcessedCode processed = ProcessedCode.of(payment, covered ? repository.save(payment) : null);
-        // A repeat of this payment waits for the customer's lock, so only a different request gets here.
+    private ProcessedCode process(TransactionCode code, LedgerTransaction asked) {
+        if (asked.reversedId() != null && repository.isReversed(asked.reversedId())) {
+            throw new IllegalArgumentException("transaction " + asked.reversedId() + " was already reversed");
+        }
+        boolean covered = asked.isCoveredBy(repository.balanceOf(asked.debit()));
+        ProcessedCode processed = ProcessedCode.of(asked, covered ? repository.save(asked) : null);
+        // A repeat waits for the lock of the debited account, so only a different request gets here.
         if (!repository.saveCode(code, processed)) {
             throw alreadyUsed(code);
         }
