@@ -42,7 +42,9 @@ the back office.
   A deposit debits the bank's cash and credits the customer. A payment debits
   the customer and credits the merchant.
 - A transaction records when it happened, its type, the reason and who created
-  it, so that a balance change can be explained later.
+  it, so that a balance change can be explained later. The time is when it is
+  written, not when the request started, so a payment that waited never looks
+  older than the deposit it spent.
 - Lines are only added, never changed or deleted. A mistake is corrected by a
   reversal, which is a new transaction in the opposite direction, followed by
   the correct transaction.

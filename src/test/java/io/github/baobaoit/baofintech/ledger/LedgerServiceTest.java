@@ -90,6 +90,19 @@ class LedgerServiceTest {
     }
 
     @Test
+    void recordsTheTimeTheMoneyMovedNotTheTimeTheRequestStarted() {
+        transaction.executeWithoutResult(status -> {
+            ledger.balanceOf(customer);
+            CompletableFuture.runAsync(() -> deposit("B1", 100_000)).join();
+            pay("A1", 80_000);
+        });
+
+        List<String> inOrderOfTime = jdbc.sql("SELECT type FROM ledger_transaction ORDER BY created_at")
+                .query(String.class).list();
+        assertThat(inOrderOfTime).containsExactly("DEPOSIT", "PAYMENT");
+    }
+
+    @Test
     void acceptsPaymentOfTheWholeBalance() {
         long deposit = deposit("B1", 100_000);
 
