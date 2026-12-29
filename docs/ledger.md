@@ -233,6 +233,20 @@ lines for either account. It also uses three processes for one read, so many
 reads at once will take longer than this. The next step is the index, because
 it helps every account with few lines.
 
+### Balance by adding up lines, with an index on the account
+
+The benchmark now also measures a deposit, which only writes, and a payment,
+which reads the balance of the customer first. Hypotheses, written before
+measuring:
+
+- A customer, with 10 lines, takes less than 1 ms.
+- The merchant hardly changes, because its 1 million lines still have to be
+  added up.
+- A deposit gets slower by less than 10%, because each line also has to be added
+  to the index.
+- A payment gets faster by about 40 ms, the time it no longer spends on the
+  balance.
+
 ## Slices
 
 | # | Slice | Proof | Status |
