@@ -233,6 +233,46 @@ lines for either account. It also uses three processes for one read, so many
 reads at once will take longer than this. The next step is the index, because
 it helps every account with few lines.
 
+### Balance by adding up lines, with an index on the account
+
+The benchmark now also measures a deposit, which only writes, and a payment,
+which reads the balance of the customer first. Hypotheses, written before
+measuring:
+
+- A customer, with 10 lines, takes less than 1 ms.
+- The merchant hardly changes, because its 1 million lines still have to be
+  added up.
+- A deposit gets slower by less than 10%, because each line also has to be added
+  to the index.
+- A payment gets faster by about 40 ms, the time it no longer spends on the
+  balance.
+
+Median of 51 runs, after 10 runs to warm up. Three rounds, each measured without
+the index and then with it, under the same conditions as above:
+
+| Action | Without index | With index | Hypothesis |
+|---|---|---|---|
+| Read the customer, 10 lines | 49.2, 53.2, 48.9 ms | 1.6, 1.1, 1.4 ms | Wrong, but close |
+| Read the merchant, 1 million lines | 74.3, 76.4, 73.6 ms | 209.3, 203.3, 199.6 ms | Wrong: almost three times slower |
+| Deposit | 3.7, 4.3, 3.5 ms | 3.4, 4.0, 2.8 ms | Holds: no slowdown to see |
+| Payment | 54.2, 57.0, 49.3 ms | 2.6, 3.5, 2.1 ms | Holds: 47 to 54 ms faster |
+
+- **Why the merchant got slower**: PostgreSQL plans the first five reads for the
+  account it is given, then reuses one plan for every account. That plan expects
+  about 80 lines, so it goes through the index line by line, even for 1 million.
+  With a new plan for every read (`plan_cache_mode = force_custom_plan`), one run
+  took 61.4 ms for the merchant and 1.0 ms for the customer.
+- **What the index costs**: inserting 40,000 lines at once took 170 ms instead of
+  112 ms (median of 5). That is about 0.0015 ms per line, too little to see in a
+  deposit.
+- **An index that also holds the side and the amount** was rejected: it takes
+  77 MB instead of 17 MB, and the merchant is still slower than without an index.
+  In `EXPLAIN ANALYZE`, which is slower than a normal read, it took 180 to 270 ms
+  against 90 to 110 ms for the whole table.
+
+The index stays, because every payment reads the balance of a customer. The
+merchant is the case for storing the balance.
+
 ## Slices
 
 | # | Slice | Proof | Status |
