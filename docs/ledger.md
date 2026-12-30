@@ -373,6 +373,20 @@ before measuring:
 - A hold behaves like a payment, because it reads the same.
 - A deposit does not change, because it reads no holds.
 
+Median of 51 runs, after 10 runs to warm up. Three rounds in one process, each
+with the three states in a different order, so that none is always measured last.
+Compare only the numbers in this table:
+
+| Action | Empty table | 1 million holds, no index | 1 million holds, index | Hypothesis |
+|---|---|---|---|---|
+| Payment | 1.9, 2.2, 1.6 ms | 24.6, 25.5, 25.5 ms | 1.9, 1.8, 2.0 ms | Holds: 23 ms slower, then no slower |
+| Hold | 1.5, 1.7, 1.3 ms | 25.3, 26.9, 23.4 ms | 1.5, 1.6, 1.5 ms | Holds: like a payment |
+| Deposit | 1.4, 1.3, 1.1 ms | 1.7, 1.0, 1.7 ms | 1.6, 1.4, 1.2 ms | Holds: less than runs of one round differ |
+
+The query plan shows that PostgreSQL reads all 1 million holds without the index,
+with three processes for one read. With it, it reads 10. The index takes 11 MB
+next to a table of 96 MB, and a new hold is not measurably slower to write.
+
 ## Slices
 
 | # | Slice | Proof | Status |
