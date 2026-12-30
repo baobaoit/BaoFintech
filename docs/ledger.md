@@ -360,6 +360,19 @@ another one.
 A balance is still added up on each read, so a merchant keeps getting slower as
 its lines accumulate.
 
+### Adding up holds, without and with an index on the customer
+
+Every payment and every hold adds up the holds of the customer. A hold stays in
+its table after it is collected or has ended, so the table keeps growing. The
+benchmark now has 1 million holds, 10 for each customer. Hypotheses, written
+before measuring:
+
+- Without an index, a payment gets 20 to 40 ms slower, because PostgreSQL reads
+  the whole table to find 10 holds.
+- With an index, a payment takes at most 0.5 ms more than with an empty table.
+- A hold behaves like a payment, because it reads the same.
+- A deposit does not change, because it reads no holds.
+
 ## Slices
 
 | # | Slice | Proof | Status |
