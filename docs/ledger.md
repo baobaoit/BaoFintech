@@ -84,8 +84,8 @@ checking for it.
 
 ## Holds
 
-Payments and reversals respect holds, but nothing creates, collects or ends a
-hold yet. The slices are in [card.md](card.md#slices).
+Nothing collects or ends a hold yet. The slices are in
+[card.md](card.md#slices).
 
 A hold promises part of a customer's money to one merchant. No money has moved,
 so it is a row in its own table and not a debit or credit line.

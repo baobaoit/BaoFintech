@@ -94,6 +94,34 @@ public class LedgerService {
         return processOnce(request.code(), reversal);
     }
 
+    /**
+     * Promises part of a customer's money to a merchant, unless less than the amount is available. The
+     * balance stays the same, but nothing else can spend the held money.
+     *
+     * <p>Sending the same code again returns the first result, even a refusal, and holds no more money.
+     * Holds and payments of the same customer wait for each other.
+     *
+     * @param request the code, reason and creator
+     * @param customerId the account whose money is held
+     * @param merchantId the account the money is promised to
+     * @param amount how much is held
+     * @return accepted with the id of the new hold, or refused when nothing is held
+     * @throws IllegalArgumentException if an account does not exist or has the wrong type, or the code
+     *     was already used for a different request
+     * @throws IllegalStateException if the caller's database transaction does not use READ COMMITTED
+     */
+    public HoldResult hold(RequestInfo request, AccountId customerId, AccountId merchantId, Amount amount) {
+        TransactionCode code = request.code();
+        Account customer = repository.lockAccount(customerId);
+        Hold asked = new Hold(request, customer, repository.findAccount(merchantId), amount);
+        ProcessedCode processed = repository.findCode(code).orElseGet(() -> saveCode(
+                code, ProcessedCode.of(asked, fundsOf(customer).cover(amount) ? repository.save(asked) : null)));
+        if (!processed.isFor(asked)) {
+            throw alreadyUsed(code);
+        }
+        return processed.holdResult();
+    }
+
     // The caller must hold the lock of the debited account.
     private TransactionResult processOnce(TransactionCode code, LedgerTransaction asked) {
         ProcessedCode processed = repository.findCode(code).orElseGet(() -> process(code, asked));
@@ -107,9 +135,16 @@ public class LedgerService {
         if (asked.reversedId() != null && repository.isReversed(asked.reversedId())) {
             throw new IllegalArgumentException("transaction " + asked.reversedId() + " was already reversed");
         }
-        Funds funds = new Funds(repository.balanceOf(asked.debit()), repository.heldOf(asked.debit()));
-        ProcessedCode processed = ProcessedCode.of(asked, funds.cover(asked.amount()) ? repository.save(asked) : null);
-        // A repeat waits for the lock of the debited account, so only a different request gets here.
+        boolean covered = fundsOf(asked.debit()).cover(asked.amount());
+        return saveCode(code, ProcessedCode.of(asked, covered ? repository.save(asked) : null));
+    }
+
+    private Funds fundsOf(Account account) {
+        return new Funds(repository.balanceOf(account), repository.heldOf(account));
+    }
+
+    private ProcessedCode saveCode(TransactionCode code, ProcessedCode processed) {
+        // A repeat waits for the lock of the account, so only a different request finds the code taken.
         if (!repository.saveCode(code, processed)) {
             throw alreadyUsed(code);
         }
