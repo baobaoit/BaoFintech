@@ -40,9 +40,10 @@ the money only in the evening. At 10:00 the card pays 50,000 at shop B.
 1. The terminal sends the transaction code, card token, merchant, amount, time
    and the card's signature over all of them.
 2. Find the card and check the signature. If it is wrong, reject the request and
-   save nothing, so that a forged request cannot use up a code.
+   save nothing, so that a forged request cannot use up a code. The message is the
+   same as for an unknown card, so that nobody can find out which tokens exist.
 3. If the code already has an answer, return it.
-4. Refuse if the card is locked or expired, or the signature is too old.
+4. Refuse if the card is locked or expired, or it signed more than 5 minutes ago.
 5. Ask `ledger` to hold the money. It refuses when too little is available.
 6. Save the answer with its code and return it. No money has moved yet.
 
@@ -85,6 +86,15 @@ A refusal is 200, because the bank understood the request and decided.
 | A secret key shared by the card and the bank | Rejected: whoever reads the bank's database can sign. Real banks keep such keys in special hardware |
 | Passkey | Rejected here: it needs a browser or phone where the user confirms. It suits the login of the admin UI |
 
+The card signs with Ed25519, which is part of Java and has short keys. It signs
+these values as UTF-8 text, one on each line, because the same JSON can be written
+in several ways: terminal, code, card token, merchant, amount, and the time in
+seconds since 1970.
+
+A signature is accepted for 5 minutes. A shorter time would refuse customers when
+the network is slow. A longer time helps whoever copied a request that never
+reached the bank.
+
 A copied request cannot be changed, because the signature covers all of it.
 Sending it again moves no more money, because it has the same code. A signature
 does not protect a stolen card, so a card can be locked.
@@ -116,6 +126,6 @@ calling `LedgerService`.
 |---|---|---|---|
 | 1 | Hold money in the ledger | With 80,000 of 100,000 held, another hold or a payment of 50,000 is refused, also when both arrive at once | Done |
 | 2 | API to pay by card, with the token only | On a real Tomcat 11, `curl` gets an accepted and a refused payment; a locked card is refused. See the [README](../README.md) | Done |
-| 3 | The card signs each payment | A copied token can no longer pay, and a changed amount is rejected | Planned |
+| 3 | The card signs each payment | A copied token can no longer pay, and a changed amount is rejected | In progress |
 | 4 | Collect the money, with its API | 60,000 of 80,000 held leaves the customer 40,000; a failure in between changes nothing | Planned |
 | 5 | End of a hold | After 7 days the money is available again; collecting late works only when enough is available | Planned |
