@@ -93,7 +93,7 @@ calling `LedgerService`.
 
 | # | Slice | Proof | Status |
 |---|---|---|---|
-| 1 | Hold money in the ledger | With 80,000 of 100,000 held, another hold or a payment of 50,000 is refused, also when both arrive at once | Planned |
+| 1 | Hold money in the ledger | With 80,000 of 100,000 held, another hold or a payment of 50,000 is refused, also when both arrive at once | In progress |
 | 2 | API to pay by card, with the token only | On a real Tomcat 11, `curl` gets an accepted and a refused payment; a locked card is refused | Planned |
 | 3 | The card signs each payment | A copied token can no longer pay, and a changed amount is rejected | Planned |
 | 4 | Collect the money, with its API | 60,000 of 80,000 held leaves the customer 40,000; a failure in between changes nothing | Planned |

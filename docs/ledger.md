@@ -85,20 +85,23 @@ checking for it.
 
 ## Holds
 
-Not built yet. The slices are in [card.md](card.md#slices).
+Only the tables exist so far. The slices are in [card.md](card.md#slices).
 
 A hold promises part of a customer's money to one merchant. No money has moved,
 so it is a row in its own table and not a debit or credit line.
 
 - Available balance = ledger balance minus the holds that are open and have not
   ended. Every hold, payment and reversal checks it after locking the account.
-- A hold records the customer, the merchant, the amount and when it ends.
+- A hold records the customer, the merchant, the amount, the reason, who created
+  it and when it ends, so that the bank can explain it to the customer.
 - Collecting writes the two lines and closes the hold in one database
   transaction. It is a wrong request if the merchant is another one, the amount
   is above the hold, or the hold was already collected.
 - Within its time, a hold always covers the merchant. After that, the merchant is
   paid only if the available balance is enough.
 - Holds and collections are processed once per code, like every other request.
+  They share the table of processed codes, so that one code cannot hold money and
+  also move it.
 
 ## Decisions
 
