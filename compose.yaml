@@ -1,0 +1,39 @@
+# Runs the application on your own machine. Never use it on a server: the database
+# has no password and the API does not check who calls it.
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      # No password to keep secret, because no port is opened outside this network.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - ./dev/sample-data.sql:/sample-data.sql:ro
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U postgres
+      interval: 1s
+      retries: 30
+
+  tomcat:
+    image: tomcat:11.0-jdk21-temurin
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/postgres
+      SPRING_DATASOURCE_USERNAME: postgres
+    ports:
+      # Only this machine can connect.
+      - 127.0.0.1:8080:8080
+    volumes:
+      - type: bind
+        source: ./target/baofintech-0.0.1-SNAPSHOT.war
+        target: /usr/local/tomcat/webapps/ROOT.war
+        read_only: true
+        bind:
+          # Without this, Docker creates an empty folder when the WAR was not built yet.
+          create_host_path: false
+    healthcheck:
+      # Tomcat answers 404 until the application has started, and then 405 because this is a GET.
+      test: curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/card-payments | grep -q 405
+      interval: 1s
+      retries: 60
