@@ -84,6 +84,8 @@ calling `LedgerService`.
 
 - The token is made for this project and is not a card number. No card number is
   accepted or stored.
+- A card can still be used on its last day. Nothing issues cards yet, so they are
+  added to the database by hand.
 - Tests create their keys when they run. No private key is committed.
 - Terminals and merchants do not prove who they are yet, so the API must run only
   on a developer's machine.
@@ -94,7 +96,7 @@ calling `LedgerService`.
 | # | Slice | Proof | Status |
 |---|---|---|---|
 | 1 | Hold money in the ledger | With 80,000 of 100,000 held, another hold or a payment of 50,000 is refused, also when both arrive at once | Done |
-| 2 | API to pay by card, with the token only | On a real Tomcat 11, `curl` gets an accepted and a refused payment; a locked card is refused | Planned |
+| 2 | API to pay by card, with the token only | On a real Tomcat 11, `curl` gets an accepted and a refused payment; a locked card is refused | In progress |
 | 3 | The card signs each payment | A copied token can no longer pay, and a changed amount is rejected | Planned |
 | 4 | Collect the money, with its API | 60,000 of 80,000 held leaves the customer 40,000; a failure in between changes nothing | Planned |
 | 5 | End of a hold | After 7 days the money is available again; collecting late works only when enough is available | Planned |
