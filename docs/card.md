@@ -46,8 +46,10 @@ the money only in the evening. At 10:00 the card pays 50,000 at shop B.
 5. Ask `ledger` to hold the money. It refuses when too little is available.
 6. Save the answer with its code and return it. No money has moved yet.
 
-Steps 3 to 6 run in one database transaction. The code is checked before the
-card, otherwise a resend could be refused while the money stays held.
+Steps 2 to 6 run in one database transaction. The code is checked before the
+card, otherwise a resend could be refused while the money stays held. For the same
+reason step 2 locks the card, so that a resend waits until the first answer is
+saved.
 
 ### Collect the money
 
@@ -84,8 +86,8 @@ calling `LedgerService`.
 
 - The token is made for this project and is not a card number. No card number is
   accepted or stored.
-- A card can still be used on its last day. Nothing issues cards yet, so they are
-  added to the database by hand.
+- A card can still be used on its last day, which ends at midnight in Vietnam.
+  Nothing issues cards yet, so they are added to the database by hand.
 - Tests create their keys when they run. No private key is committed.
 - Terminals and merchants do not prove who they are yet, so the API must run only
   on a developer's machine.

@@ -1,6 +1,8 @@
 package io.github.baobaoit.baofintech.card;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 
 /**
  * Lets a customer spend the money of one account.
@@ -8,11 +10,14 @@ import java.time.LocalDate;
  * @param token names the card
  * @param accountId the ledger account that pays
  * @param locked whether the bank stopped the card, for example because it was stolen
- * @param lastDay the last day on which the card can be used
+ * @param lastDay the last day on which the card can be used, in Vietnam time
  */
 record Card(CardToken token, long accountId, boolean locked, LocalDate lastDay) {
 
-    boolean isUsableOn(LocalDate day) {
-        return !locked && !day.isAfter(lastDay);
+    // The server may run in UTC, where a day ends 7 hours later than for the customer.
+    private static final ZoneId BANK_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
+    boolean isUsableAt(Instant now) {
+        return !locked && !LocalDate.ofInstant(now, BANK_ZONE).isAfter(lastDay);
     }
 }
