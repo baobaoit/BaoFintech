@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import io.github.baobaoit.baofintech.PostgresTestConfiguration;
+import io.github.baobaoit.baofintech.card.CardPaymentResult.Refused;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,9 +39,27 @@ class CardRepositoryTest {
     void findsACardByItsToken() {
         insertCard("card-1", account);
 
-        assertThat(cards.find(new CardToken("card-1")))
+        assertThat(cards.lock(new CardToken("card-1")))
                 .contains(new Card(new CardToken("card-1"), account, false, LAST_DAY));
-        assertThat(cards.find(new CardToken("card-2"))).isEmpty();
+        assertThat(cards.lock(new CardToken("card-2"))).isEmpty();
+    }
+
+    @Test
+    void findsTheFirstAnswerByItsTerminalAndCode() {
+        insertCard("card-1", account);
+        AnsweredPayment accepted = answer("terminal-1", "A1", new CardPaymentResult.Accepted(insertHold()));
+        AnsweredPayment refused = answer("terminal-2", "A1", new Refused(Refused.Reason.CARD_NOT_USABLE));
+        AnsweredPayment later = answer("terminal-1", "A1", new Refused(Refused.Reason.NOT_ENOUGH_MONEY));
+        AnsweredPayment unanswered = answer("terminal-1", "A2", null);
+
+        assertThat(cards.save(accepted)).isTrue();
+        assertThat(cards.save(refused)).isTrue();
+        assertThat(cards.save(later)).isFalse();
+
+        assertThat(cards.findAnswer(accepted.payment())).contains(accepted);
+        assertThat(cards.findAnswer(refused.payment())).contains(refused);
+        assertThat(cards.findAnswer(unanswered.payment())).isEmpty();
+        assertRefused("card_payment_one_answer", () -> cards.save(unanswered));
     }
 
     @Test
@@ -58,6 +77,17 @@ class CardRepositoryTest {
     @Test
     void refusesToStoreACardNumber() {
         assertRefused("card_token_is_no_card_number", () -> insertCard("0000000000000000", account));
+    }
+
+    private static AnsweredPayment answer(String terminal, String code, CardPaymentResult result) {
+        return new AnsweredPayment(new CardPayment(terminal, code, new CardToken("card-1"), 7, 80_000), result);
+    }
+
+    private long insertHold() {
+        return jdbc.sql("""
+                INSERT INTO hold (customer_id, merchant_id, amount, reason, created_by, expires_at)
+                VALUES (?, ?, 80000, 'Card payment', 'terminal-1', now() + interval '7 days') RETURNING id
+                """).params(account, account).query(Long.class).single();
     }
 
     private void insertCard(String token, long accountId) {
