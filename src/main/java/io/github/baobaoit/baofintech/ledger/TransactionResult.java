@@ -11,7 +11,7 @@ public sealed interface TransactionResult {
     record Accepted(long transactionId) implements TransactionResult {
     }
 
-    /** The debited account did not hold enough money, and no money moved. */
+    /** The debited account did not have enough money available, and no money moved. */
     record Refused() implements TransactionResult {
     }
 }

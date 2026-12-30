@@ -4,8 +4,7 @@ The ledger records every movement of money and answers how much each account
 holds. It comes first because card payments need a balance to check.
 
 The balance here is the **ledger balance**: money that has already moved. The
-**available balance** is what is left of it after [holds](#holds), which are
-designed here but not built yet.
+**available balance** is what is left of it after [holds](#holds).
 
 Read this file before working on the ledger. Update it in the pull request that
 changes a decision or finishes a slice.
@@ -26,7 +25,7 @@ balance, calculates, and writes the result back.
 
 1. Every balance change can be explained by recorded money movements.
 2. No debit is lost when transactions run at the same time, and a customer or
-   merchant account never spends more than it holds.
+   merchant account never spends more than it has available.
 3. Each sender id and transaction code pair moves money at most once.
    - Same code, same content: return the first result, including a refusal.
    - Same code, different content: reject and move no money.
@@ -55,7 +54,7 @@ the back office.
 - A reversal cannot be reversed. After a wrong reversal, write the correct
   transaction instead, so that nobody has to explain a chain of reversals.
 - Customer and merchant balances never go below zero. A transaction without
-  enough money is refused and writes no lines.
+  enough available money is refused and writes no lines.
 - One transaction moves at most 1,000 billion VND. A mistyped amount without a
   limit could make a balance too large to read, and a reversal has to read it.
 - The sender creates the transaction code before the first attempt and reuses it
@@ -73,7 +72,7 @@ the rule about never going below zero does not apply to it.
 2. If the debited account must not go below zero, lock it, and wait if another
    transaction holds it.
 3. Check whether the code was already processed.
-4. If the account was locked, check its balance.
+4. If the account was locked, check its available balance.
 5. Write the code, the result and both lines together.
 6. Release any lock and return the result.
 
@@ -85,7 +84,8 @@ checking for it.
 
 ## Holds
 
-Only the tables exist so far. The slices are in [card.md](card.md#slices).
+Payments and reversals respect holds, but nothing creates, collects or ends a
+hold yet. The slices are in [card.md](card.md#slices).
 
 A hold promises part of a customer's money to one merchant. No money has moved,
 so it is a row in its own table and not a debit or credit line.
@@ -121,7 +121,8 @@ was rejected: when it fails, customers cannot use their money.
 | Class | Responsibility |
 |---|---|
 | `Account` | How debits and credits change its balance |
-| `LedgerTransaction` | What makes a transaction valid, and whether a balance covers it |
+| `LedgerTransaction` | What makes a transaction valid |
+| `Funds` | The balance and the held part of an account, and whether the rest covers an amount |
 | `TransactionResult` | The answer to a payment or a reversal: accepted or refused |
 | `TransactionCode` | The sender id and code that name one request |
 | `RequestInfo` | What every request brings: its code, a `Reason` and a `Creator` |
@@ -246,8 +247,8 @@ refused.
 | Throw an exception | Chosen: the request is wrong, and stays wrong however often it is sent |
 | Return a refusal | Rejected: it would look like a shortage, which can succeed later |
 
-A reversal locks the account that loses the money and checks its balance, as a
-payment does.
+A reversal locks the account that loses the money and checks its available
+balance, as a payment does.
 
 ## Assumptions
 

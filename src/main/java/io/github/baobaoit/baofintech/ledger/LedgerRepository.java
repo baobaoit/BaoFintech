@@ -35,6 +35,15 @@ interface LedgerRepository {
     long balanceOf(Account account);
 
     /**
+     * Adds up the money of the account that is promised to merchants. Lock the account first, or a new
+     * hold can be saved right after this returns.
+     *
+     * @param account an account that exists
+     * @return whole VND, zero when nothing is held
+     */
+    long heldOf(Account account);
+
+    /**
      * Saves the transaction with its debit and credit lines. The caller must run this in a database
      * transaction, or a failure can leave only some of them saved.
      *

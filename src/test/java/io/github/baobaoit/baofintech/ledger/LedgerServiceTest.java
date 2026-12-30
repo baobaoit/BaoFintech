@@ -125,6 +125,24 @@ class LedgerServiceTest {
     }
 
     @Test
+    void spendsOnlyTheMoneyThatIsNotHeld() {
+        deposit("B1", 100_000);
+        insertHold(customer, 80_000);
+
+        assertThat(pay("A1", 50_000)).isEqualTo(new TransactionResult.Refused());
+        assertThat(pay("A2", 20_000)).isInstanceOf(TransactionResult.Accepted.class);
+        assertThat(ledger.balanceOf(customer)).isEqualTo(80_000);
+    }
+
+    @Test
+    void ignoresTheHoldsOfAnotherCustomer() {
+        deposit("B1", 100_000);
+        insertHold(insertAccount("CUSTOMER"), 80_000);
+
+        assertThat(pay("A1", 100_000)).isInstanceOf(TransactionResult.Accepted.class);
+    }
+
+    @Test
     void acceptsOnlyOneOfTwoPaymentsAtTheSameTime() {
         deposit("B1", 100_000);
 
@@ -308,6 +326,14 @@ class LedgerServiceTest {
     }
 
     @Test
+    void refusesAReversalOfHeldMoney() {
+        long deposit = deposit("B1", 100_000);
+        insertHold(customer, 80_000);
+
+        assertThat(reverse("R1", deposit)).isEqualTo(new TransactionResult.Refused());
+    }
+
+    @Test
     void refusesToReverseTheSameTransactionTwice() {
         long deposit = deposit("B1", 100_000);
         reverse("R1", deposit);
@@ -362,6 +388,14 @@ class LedgerServiceTest {
     private AccountId insertAccount(String type) {
         return new AccountId(jdbc.sql("INSERT INTO account (type) VALUES (?) RETURNING id")
                 .param(type).query(Long.class).single());
+    }
+
+    private void insertHold(AccountId holder, long amount) {
+        jdbc.sql("""
+                        INSERT INTO hold (customer_id, merchant_id, amount, reason, created_by, expires_at)
+                        VALUES (?, ?, ?, 'Coffee', 'terminal-1', now() + interval '7 days')
+                        """)
+                .params(holder.value(), merchant.value(), amount).update();
     }
 
     private long deposit(String code, long amount) {
