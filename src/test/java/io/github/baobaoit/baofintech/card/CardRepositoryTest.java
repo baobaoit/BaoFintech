@@ -32,6 +32,7 @@ class CardRepositoryTest {
 
     @BeforeEach
     void createAccount() {
+        jdbc.sql("TRUNCATE account CASCADE").update();
         account = jdbc.sql("INSERT INTO account (type) VALUES ('CUSTOMER') RETURNING id").query(Long.class).single();
     }
 
