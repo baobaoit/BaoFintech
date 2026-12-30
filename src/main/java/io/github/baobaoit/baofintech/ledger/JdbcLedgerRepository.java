@@ -102,7 +102,7 @@ class JdbcLedgerRepository implements LedgerRepository {
     public Optional<ProcessedCode> findCode(TransactionCode code) {
         return jdbc.sql("""
                         SELECT type, debit_account_id, credit_account_id, amount,
-                               reversed_transaction_id AS reversed_id, transaction_id
+                               reversed_transaction_id AS reversed_id, transaction_id, hold_id
                         FROM processed_code WHERE sender_id = ? AND code = ?
                         """)
                 .params(code.senderId(), code.value()).query(ProcessedCode.class).optional();
@@ -113,13 +113,13 @@ class JdbcLedgerRepository implements LedgerRepository {
         return jdbc.sql("""
                         INSERT INTO processed_code
                             (sender_id, code, type, debit_account_id, credit_account_id, amount,
-                             reversed_transaction_id, transaction_id)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                             reversed_transaction_id, transaction_id, hold_id)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                         ON CONFLICT (sender_id, code) DO NOTHING
                         """)
-                .params(code.senderId(), code.value(), processed.type().name(), processed.debitAccountId(),
+                .params(code.senderId(), code.value(), processed.type(), processed.debitAccountId(),
                         processed.creditAccountId(), processed.amount(), processed.reversedId(),
-                        processed.transactionId())
+                        processed.transactionId(), processed.holdId())
                 .update() == 1;
     }
 

@@ -123,10 +123,11 @@ was rejected: when it fails, customers cannot use their money.
 | `Account` | How debits and credits change its balance |
 | `LedgerTransaction` | What makes a transaction valid |
 | `Funds` | The balance and the held part of an account, and whether the rest covers an amount |
-| `TransactionResult` | The answer to a payment or a reversal: accepted or refused |
+| `Hold` | Whose money may be held, for whom and for how long |
+| `TransactionResult`, `HoldResult` | The answer to a payment, a reversal or a hold: accepted or refused |
 | `TransactionCode` | The sender id and code that name one request |
 | `RequestInfo` | What every request brings: its code, a `Reason` and a `Creator` |
-| `AccountId`, `Amount` | Which account, and how much money moves, above zero and within the limit |
+| `AccountId`, `HoldId`, `Amount` | Which account or hold, and how much money, above zero and within the limit |
 | `ProcessedCode` | What a code asked for and the answer it got |
 | `LedgerRepository` | An interface: what the ledger needs from storage |
 | `JdbcLedgerRepository` | All SQL, through `JdbcClient` |
