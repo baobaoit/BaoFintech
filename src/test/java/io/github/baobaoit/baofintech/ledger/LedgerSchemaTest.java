@@ -38,6 +38,7 @@ class LedgerSchemaTest {
 
     @BeforeEach
     void createDeposit() {
+        jdbc.sql("TRUNCATE account, ledger_transaction CASCADE").update();
         cash = insertAccount("BANK_CASH");
         customer = insertAccount("CUSTOMER");
         merchant = insertAccount("MERCHANT");
