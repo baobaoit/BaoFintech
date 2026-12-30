@@ -46,7 +46,7 @@ class LedgerServiceTest {
 
     @BeforeEach
     void createAccounts() {
-        jdbc.sql("TRUNCATE account, ledger_transaction, ledger_line, processed_code").update();
+        jdbc.sql("TRUNCATE account, ledger_transaction, ledger_line, processed_code, hold").update();
         cash = insertAccount("BANK_CASH");
         customer = insertAccount("CUSTOMER");
         merchant = insertAccount("MERCHANT");

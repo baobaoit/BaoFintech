@@ -25,18 +25,22 @@ class LedgerSchemaTest {
     private static final long UNKNOWN_ID = -1;
     private static final Long REFUSED = null;
     private static final Long NOTHING_REVERSED = null;
+    private static final Long NO_TRANSACTION = null;
+    private static final Long NO_HOLD = null;
 
     @Autowired
     JdbcClient jdbc;
 
     long cash;
     long customer;
+    long merchant;
     long deposit;
 
     @BeforeEach
     void createDeposit() {
         cash = insertAccount("BANK_CASH");
         customer = insertAccount("CUSTOMER");
+        merchant = insertAccount("MERCHANT");
         deposit = insertTransaction("DEPOSIT", NOTHING_REVERSED);
     }
 
@@ -129,6 +133,51 @@ class LedgerSchemaTest {
         assertRefused("processed_code_reversed_fk", () -> insertReversalCode(UNKNOWN_ID));
     }
 
+    @Test
+    void acceptsAHoldWithItsCode() {
+        long hold = insertHold(customer, merchant, 80_000, "7 days");
+
+        assertThatCode(() -> insertCode("HOLD", NO_TRANSACTION, hold)).doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, -1})
+    void refusesAHoldWithAnAmountThatIsNotPositive(long amount) {
+        assertRefused("hold_amount_positive", () -> insertHold(customer, merchant, amount, "7 days"));
+    }
+
+    @Test
+    void refusesAHoldThatEndsBeforeItStarts() {
+        assertRefused("hold_ends_after_start", () -> insertHold(customer, merchant, 80_000, "-1 day"));
+    }
+
+    @Test
+    void refusesAHoldOfAnUnknownCustomer() {
+        assertRefused("hold_customer_fk", () -> insertHold(UNKNOWN_ID, merchant, 80_000, "7 days"));
+    }
+
+    @Test
+    void refusesAHoldForAnUnknownMerchant() {
+        assertRefused("hold_merchant_fk", () -> insertHold(customer, UNKNOWN_ID, 80_000, "7 days"));
+    }
+
+    @Test
+    void refusesACodeWithAnUnknownHold() {
+        assertRefused("processed_code_hold_fk", () -> insertCode("HOLD", NO_TRANSACTION, UNKNOWN_ID));
+    }
+
+    @Test
+    void refusesAHoldCodeThatMovedMoney() {
+        assertRefused("processed_code_hold_link", () -> insertCode("HOLD", deposit, NO_HOLD));
+    }
+
+    @Test
+    void refusesADepositCodeThatHoldsMoney() {
+        long hold = insertHold(customer, merchant, 80_000, "7 days");
+
+        assertRefused("processed_code_hold_link", () -> insertCode("DEPOSIT", deposit, hold));
+    }
+
     private long insertAccount(String type) {
         return jdbc.sql("INSERT INTO account (type) VALUES (?) RETURNING id")
                 .param(type).query(Long.class).single();
@@ -154,6 +203,24 @@ class LedgerSchemaTest {
                         VALUES (?, ?, 'DEPOSIT', ?, ?, 100000, ?)
                         """)
                 .params(senderId, code, cash, customer, transactionId).update();
+    }
+
+    private long insertHold(long customerId, long merchantId, long amount, String duration) {
+        return jdbc.sql("""
+                        INSERT INTO hold (customer_id, merchant_id, amount, reason, created_by, expires_at)
+                        VALUES (?, ?, ?, 'Coffee', 'terminal-1', now() + ?::interval) RETURNING id
+                        """)
+                .params(customerId, merchantId, amount, duration).query(Long.class).single();
+    }
+
+    private void insertCode(String type, Long transactionId, Long holdId) {
+        jdbc.sql("""
+                        INSERT INTO processed_code
+                            (sender_id, code, type, debit_account_id, credit_account_id, amount,
+                             transaction_id, hold_id)
+                        VALUES ('terminal-1', 'H1', ?, ?, ?, 80000, ?, ?)
+                        """)
+                .params(type, customer, merchant, transactionId, holdId).update();
     }
 
     private void insertReversalCode(Long reversedId) {

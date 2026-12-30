@@ -39,7 +39,7 @@ class LedgerBalanceBenchmark {
      */
     @BeforeEach
     void insertPayments() {
-        jdbc.sql("TRUNCATE account, ledger_transaction, ledger_line, processed_code RESTART IDENTITY").update();
+        jdbc.sql("TRUNCATE account, ledger_transaction, ledger_line, processed_code, hold RESTART IDENTITY").update();
         jdbc.sql("INSERT INTO account (type) VALUES ('MERCHANT')").update();
         jdbc.sql("INSERT INTO account (type) SELECT 'CUSTOMER' FROM generate_series(1, 100000)").update();
         jdbc.sql("INSERT INTO account (type) VALUES ('BANK_CASH')").update();
