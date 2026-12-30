@@ -75,14 +75,4 @@ record LedgerTransaction(
         return new LedgerTransaction(Type.REVERSAL, request.reason(), request.creator(),
                 reversed.credit(), reversed.debit(), reversed.amount(), reversedId);
     }
-
-    /**
-     * Tells whether the debited account holds enough money for this transaction.
-     *
-     * @param debitBalance the balance of the debited account before this transaction, in whole VND
-     * @return true when the balance is at least the amount
-     */
-    boolean isCoveredBy(long debitBalance) {
-        return debitBalance >= amount.value();
-    }
 }

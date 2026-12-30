@@ -50,11 +50,12 @@ public class LedgerService {
     }
 
     /**
-     * Moves money from a customer to a merchant, unless the customer holds less than the amount.
+     * Moves money from a customer to a merchant, unless less than the amount is available. Held
+     * money is not available.
      *
      * <p>Sending the same code again returns the first result, even a refusal, and moves no money.
      * Payments from the same customer wait for each other, so together they cannot spend more than
-     * the balance.
+     * is available.
      *
      * @param request the code, reason and creator
      * @param customerId the account that pays
@@ -73,8 +74,8 @@ public class LedgerService {
     }
 
     /**
-     * Moves the money of an earlier transaction back, unless the account that received it holds less
-     * than the amount by now.
+     * Moves the money of an earlier transaction back, unless the account that received it has less than
+     * the amount available by now.
      *
      * <p>Sending the same code again returns the first result, even a refusal, and moves no money.
      * Reversals of one transaction wait for each other, so only one of them moves the money.
@@ -106,8 +107,8 @@ public class LedgerService {
         if (asked.reversedId() != null && repository.isReversed(asked.reversedId())) {
             throw new IllegalArgumentException("transaction " + asked.reversedId() + " was already reversed");
         }
-        boolean covered = asked.isCoveredBy(repository.balanceOf(asked.debit()));
-        ProcessedCode processed = ProcessedCode.of(asked, covered ? repository.save(asked) : null);
+        Funds funds = new Funds(repository.balanceOf(asked.debit()), repository.heldOf(asked.debit()));
+        ProcessedCode processed = ProcessedCode.of(asked, funds.cover(asked.amount()) ? repository.save(asked) : null);
         // A repeat waits for the lock of the debited account, so only a different request gets here.
         if (!repository.saveCode(code, processed)) {
             throw alreadyUsed(code);
@@ -121,7 +122,7 @@ public class LedgerService {
     }
 
     /**
-     * Reads the current balance of an account.
+     * Reads the ledger balance of an account, which still includes the money that is held.
      *
      * @param accountId the account to read
      * @return whole VND
