@@ -57,6 +57,23 @@ saved.
 2. `ledger` moves the money and closes the hold together. See
    [ledger.md](ledger.md#holds).
 
+## API
+
+`POST /card-payments`, with the amount in whole VND:
+
+```json
+{"terminalId": "terminal-1", "code": "A1", "cardToken": "card-1", "merchantId": 3, "amount": 80000}
+```
+
+| Status | When | What the terminal does |
+|---|---|---|
+| 200 | `ACCEPTED` with a `holdId`, or `REFUSED` with a `reason` | Shows the answer. It is final |
+| 400 | Something is missing or wrong, or the card or merchant is unknown | Corrects the request |
+| 409 | The code was used for a different payment | Uses a new code |
+| 5xx, or no answer | The bank failed, and the terminal cannot know if the money is held | Sends the same request again |
+
+A refusal is 200, because the bank understood the request and decided.
+
 ## Decisions
 
 ### Proof that the card is present: a signature

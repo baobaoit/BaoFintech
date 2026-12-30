@@ -26,14 +26,15 @@ class CardService {
      *
      * @param asked what the terminal asks
      * @return accepted with the hold, or refused with the reason
-     * @throws IllegalArgumentException if the card or merchant is unknown, the amount is too large, or
-     *     the code was already used for a different payment; nothing is saved then
+     * @throws CodeAlreadyUsedException if the terminal used the code for a different payment
+     * @throws IllegalArgumentException if the card or merchant is unknown, or the amount is too large;
+     *     nothing is saved then
      */
     CardPaymentResult pay(CardPayment asked) {
         Card card = cards.lock(asked.token()).orElseThrow(() -> new IllegalArgumentException("card is unknown"));
         AnsweredPayment answered = cards.findAnswer(asked).orElseGet(() -> answer(asked, card));
         if (!answered.payment().equals(asked)) {
-            throw alreadyUsed(asked);
+            throw new CodeAlreadyUsedException(asked);
         }
         return answered.result();
     }
@@ -43,13 +44,8 @@ class CardService {
                 ? ledger.hold(asked, card.accountId()) : new Refused(Refused.Reason.CARD_NOT_USABLE));
         // A repeat waits for the lock of the card, so only a payment with another card finds the code taken.
         if (!cards.save(answered)) {
-            throw alreadyUsed(asked);
+            throw new CodeAlreadyUsedException(asked);
         }
         return answered;
-    }
-
-    private static IllegalArgumentException alreadyUsed(CardPayment asked) {
-        return new IllegalArgumentException("code %s of %s was already used for a different payment"
-                .formatted(asked.code(), asked.terminalId()));
     }
 }
