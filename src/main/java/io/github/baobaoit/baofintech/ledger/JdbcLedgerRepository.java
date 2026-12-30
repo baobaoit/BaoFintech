@@ -72,6 +72,17 @@ class JdbcLedgerRepository implements LedgerRepository {
     }
 
     @Override
+    public long save(Hold hold) {
+        return jdbc.sql("""
+                        INSERT INTO hold (customer_id, merchant_id, amount, reason, created_by, expires_at)
+                        VALUES (?, ?, ?, ?, ?, clock_timestamp() + make_interval(days => ?)) RETURNING id
+                        """)
+                .params(hold.customer().id().value(), hold.merchant().id().value(), hold.amount().value(),
+                        hold.request().reason().value(), hold.request().creator().value(), Hold.DAYS)
+                .query(Long.class).single();
+    }
+
+    @Override
     public LedgerTransaction findTransaction(long id) {
         return jdbc.sql("""
                         SELECT t.type, t.reason, t.created_by, t.reversed_transaction_id, debit.amount,

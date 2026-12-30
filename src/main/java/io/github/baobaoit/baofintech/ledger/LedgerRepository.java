@@ -53,6 +53,14 @@ interface LedgerRepository {
     long save(LedgerTransaction transaction);
 
     /**
+     * Saves the hold, which ends {@link Hold#DAYS} days from now.
+     *
+     * @param hold the promise to save
+     * @return the id given to the saved hold
+     */
+    long save(Hold hold);
+
+    /**
      * Reads one saved transaction with its accounts and amount.
      *
      * @param id the transaction id
