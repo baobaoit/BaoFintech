@@ -78,7 +78,8 @@ new payments only.
 | 409 | The code was used for a different payment | Uses a new code |
 | 5xx, or no answer | The bank failed, and the terminal cannot know if the money is held | Sends the same request again |
 
-A refusal is 200, because the bank understood the request and decided.
+A refusal is 200, because the bank understood the request and decided. Terminals,
+codes and card tokens have at most 64 letters, digits and dashes.
 
 `POST /card-collections`:
 

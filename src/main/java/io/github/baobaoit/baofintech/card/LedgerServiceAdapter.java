@@ -25,13 +25,16 @@ class LedgerServiceAdapter implements Ledger {
     public CardPaymentResult hold(CardPayment payment, long accountId) {
         RequestInfo request = new RequestInfo(new TransactionCode(payment.terminalId(), payment.code()),
                 new Reason("Card payment"), new Creator(payment.terminalId()));
-        HoldResult result = ledger.hold(request, new AccountId(accountId), new AccountId(payment.merchantId()),
-                new Amount(payment.amount()));
-        return switch (result) {
-            case HoldResult.Accepted accepted -> new CardPaymentResult.Accepted(accepted.holdId().value());
-            case HoldResult.Refused refused ->
-                    new CardPaymentResult.Refused(CardPaymentResult.Refused.Reason.NOT_ENOUGH_MONEY);
-        };
+        try {
+            return switch (ledger.hold(request, new AccountId(accountId), new AccountId(payment.merchantId()),
+                    new Amount(payment.amount()))) {
+                case HoldResult.Accepted accepted -> new CardPaymentResult.Accepted(accepted.holdId().value());
+                case HoldResult.Refused refused ->
+                        new CardPaymentResult.Refused(CardPaymentResult.Refused.Reason.NOT_ENOUGH_MONEY);
+            };
+        } catch (io.github.baobaoit.baofintech.ledger.CodeAlreadyUsedException used) {
+            throw new CodeAlreadyUsedException(payment);
+        }
     }
 
     @Override

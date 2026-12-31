@@ -26,9 +26,9 @@ class CardTest {
     // JUnit reads a missing value as null and '' as an empty text.
     @ParameterizedTest
     @CsvSource({
-        "                   , card token is required",
-        "''                 , card token is required",
-        "' '                , card token is required",
+        "                   , 'card token is required, with at most 64 letters, digits and dashes'",
+        "''                 , 'card token is required, with at most 64 letters, digits and dashes'",
+        "' '                , 'card token is required, with at most 64 letters, digits and dashes'",
         "0000 0000 0000 0000, card token must not look like a card number"
     })
     void refusesABadTokenWithoutRepeatingIt(String value, String message) {
