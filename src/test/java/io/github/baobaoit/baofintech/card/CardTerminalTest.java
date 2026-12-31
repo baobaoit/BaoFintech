@@ -24,12 +24,7 @@ class CardTerminalTest {
     @Test
     void sendsAPaymentThatTheBankAcceptsAsSigned() throws IOException {
         CompletableFuture<byte[]> received = new CompletableFuture<>();
-        HttpServer bank = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-        bank.createContext("/card-payments", exchange -> {
-            received.complete(exchange.getRequestBody().readAllBytes());
-            exchange.sendResponseHeaders(200, -1);
-        });
-        bank.start();
+        HttpServer bank = startBank("/card-payments", received);
         String instructions = run(bank, "new-key");
         String answer = run(bank, "pay", "A1", "80000");
         bank.stop(0);
@@ -42,6 +37,28 @@ class CardTerminalTest {
         CardSignature signature = new CardSignature(sent.get("signedAt").asLong(), sent.get("signature").asString());
         assertThat(payment).isEqualTo(new CardPayment("terminal-1", "A1", new CardToken("card-1"), 3, 80_000));
         assertThat(CardKey.parse(instructions.split("'")[1]).signed(payment, signature)).isTrue();
+    }
+
+    @Test
+    void sendsACollection() throws IOException {
+        CompletableFuture<byte[]> received = new CompletableFuture<>();
+        HttpServer bank = startBank("/card-collections", received);
+        String answer = run(bank, "collect", "C1", "5", "60000");
+        bank.stop(0);
+
+        assertThat(answer).contains("\n200 ");
+        assertThat(JsonMapper.shared().readTree(received.join())).isEqualTo(JsonMapper.shared()
+                .readTree("{\"merchantId\": 3, \"code\": \"C1\", \"holdId\": 5, \"amount\": 60000}"));
+    }
+
+    private static HttpServer startBank(String path, CompletableFuture<byte[]> received) throws IOException {
+        HttpServer bank = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        bank.createContext(path, exchange -> {
+            received.complete(exchange.getRequestBody().readAllBytes());
+            exchange.sendResponseHeaders(200, -1);
+        });
+        bank.start();
+        return bank;
     }
 
     private String run(HttpServer bank, String... arguments) throws IOException {

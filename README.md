@@ -31,7 +31,10 @@ Then pay 80,000 by card with `java dev/CardTerminal.java pay A1 80000`.
 | `pay A1 80000` again | 200, `ACCEPTED` with the same `holdId`, and no more money is held |
 | `pay A2 50000` | 200, `REFUSED`: only 20,000 is available |
 | `pay A1 70000` | 409: the code belongs to another payment |
-| Copy the printed JSON, change `amount` and send it with `curl` | 400: the card did not sign that |
+| `collect C1 1 60000`, where 1 is the `holdId` | 200: the merchant has 60,000 |
+| `collect C2 1 60000` | 400: the hold was already collected |
+| `pay A3 40000` | 200, `ACCEPTED`: the 20,000 that were not collected are free again |
+| Copy the printed JSON of a payment, change `amount` and send it with `curl` | 400: the card did not sign that |
 
 ```bash
 curl -i http://localhost:8080/card-payments -H 'Content-Type: application/json' -d 'the changed JSON'
