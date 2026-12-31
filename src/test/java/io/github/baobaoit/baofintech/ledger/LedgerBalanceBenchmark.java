@@ -34,20 +34,30 @@ class LedgerBalanceBenchmark {
     JdbcClient jdbc;
 
     /**
-     * Saves 1 million payments of 1,000 VND from 100,000 customers to one merchant. The customers
-     * never deposit, so their balances are below zero, which does not change how they are read.
+     * Saves 1 million holds of 1,000 VND, 10 for each of 100,000 customers, all collected by one
+     * merchant. The customers never deposit, so their balances are below zero, which does not change
+     * how they are read.
      */
     @BeforeEach
-    void insertPayments() {
-        jdbc.sql("TRUNCATE account, ledger_transaction, ledger_line, processed_code RESTART IDENTITY").update();
+    void insertCollectedHolds() {
+        jdbc.sql("TRUNCATE account, ledger_transaction RESTART IDENTITY CASCADE").update();
         jdbc.sql("INSERT INTO account (type) VALUES ('MERCHANT')").update();
         jdbc.sql("INSERT INTO account (type) SELECT 'CUSTOMER' FROM generate_series(1, 100000)").update();
         jdbc.sql("INSERT INTO account (type) VALUES ('BANK_CASH')").update();
-        jdbc.sql("""
-                INSERT INTO ledger_transaction (type, reason, created_by)
-                SELECT 'PAYMENT', 'Coffee', 'terminal-1' FROM generate_series(1, 1000000)
-                """).update();
         // Foreign key checks would take a minute, and every id below exists.
+        jdbc.sql("ALTER TABLE hold DISABLE TRIGGER ALL").update();
+        jdbc.sql("""
+                INSERT INTO hold (customer_id, merchant_id, amount, reason, created_by, expires_at)
+                SELECT 2 + number % 100000, 1, 1000, 'Coffee', 'terminal-1', now() + interval '7 days'
+                FROM generate_series(1, 1000000) AS number
+                """).update();
+        jdbc.sql("ALTER TABLE hold ENABLE TRIGGER ALL").update();
+        jdbc.sql("ALTER TABLE ledger_transaction DISABLE TRIGGER ALL").update();
+        jdbc.sql("""
+                INSERT INTO ledger_transaction (type, reason, created_by, collected_hold_id)
+                SELECT 'COLLECTION', 'Coffee', 'merchant-1', id FROM hold ORDER BY id
+                """).update();
+        jdbc.sql("ALTER TABLE ledger_transaction ENABLE TRIGGER ALL").update();
         jdbc.sql("ALTER TABLE ledger_line DISABLE TRIGGER ALL").update();
         // In the order of real payments, so the lines of one account are spread over the table.
         jdbc.sql("""
@@ -67,12 +77,15 @@ class LedgerBalanceBenchmark {
                 run -> assertThat(ledger.balanceOf(MERCHANT)).isEqualTo(1_000_000_000));
         measure("Read customer, 10 lines",
                 run -> assertThat(ledger.balanceOf(CUSTOMER)).isEqualTo(-10_000));
-        // Only writes. A payment also reads the balance of the customer.
+        // Only writes. A payment and a hold also read the balance and the holds of the customer.
         measure("Deposit",
                 run -> ledger.deposit(request("D" + run), CASH, CUSTOMER, new Amount(100_000)));
         measure("Payment",
                 run -> assertThat(ledger.payment(request("P" + run), CUSTOMER, MERCHANT, new Amount(1_000)))
                         .isInstanceOf(TransactionResult.Accepted.class));
+        measure("Hold",
+                run -> assertThat(ledger.hold(request("H" + run), CUSTOMER, MERCHANT, new Amount(1_000)))
+                        .isInstanceOf(HoldResult.Accepted.class));
     }
 
     private static RequestInfo request(String code) {

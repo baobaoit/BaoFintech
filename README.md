@@ -1,1 +1,59 @@
 # BaoFintech
+
+A project to learn Java, core banking and card payments by building them. The
+designs are in [docs/ledger.md](docs/ledger.md) and [docs/card.md](docs/card.md).
+
+## Try it on your machine
+
+You need Java 21 and Docker. Everything here is fake data, and the API does not
+check who calls it, so do not run it on a server.
+
+```bash
+./mvnw package
+docker compose up --wait
+docker compose exec postgres psql -U postgres -f /sample-data.sql
+```
+
+The last command creates a customer with 100,000, a merchant and `card-1`. Run it
+again to start over, and then also repeat the next step.
+
+A small program plays the card and the terminal. First create the keys of the card,
+and run the command that this prints, which gives the bank the public key:
+
+```bash
+java dev/CardTerminal.java new-key
+```
+
+Then pay 80,000 by card with `java dev/CardTerminal.java pay A1 80000`.
+
+| Then try | Answer |
+|---|---|
+| `pay A1 80000` again | 200, `ACCEPTED` with the same `holdId`, and no more money is held |
+| `pay A2 50000` | 200, `REFUSED`: only 20,000 is available |
+| `pay A1 70000` | 409: the code belongs to another payment |
+| `collect C1 1 60000`, where 1 is the `holdId` | 200: the merchant has 60,000 |
+| `collect C2 1 60000` | 400: the hold was already collected |
+| `pay A3 40000` | 200, `ACCEPTED`: the 20,000 that were not collected are free again |
+| Copy the printed JSON of a payment, change `amount` and send it with `curl` | 400: the card did not sign that |
+
+```bash
+curl -i http://localhost:8080/card-payments -H 'Content-Type: application/json' -d 'the changed JSON'
+```
+
+A hold ends after 7 days. To see that, start over with the sample data and a new
+key, and pay 80,000. Then pretend that the days have passed:
+
+```bash
+docker compose exec postgres psql -U postgres -c "UPDATE hold SET created_at = now() - interval '7 days', expires_at = now()"
+```
+
+| Then try | Answer |
+|---|---|
+| `pay A2 50000` | 200, `ACCEPTED`: the customer can use the money again |
+| `collect C1 1 80000` | 200, `REFUSED`: the merchant is late and only 50,000 is left |
+| `collect C2 1 50000` | 200: the merchant asks for less, with a new code |
+
+### Change the code
+
+After changing the code, run `./mvnw package` and `docker compose restart tomcat`.
+Stop everything and delete the data with `docker compose down -v`.

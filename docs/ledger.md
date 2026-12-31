@@ -3,9 +3,8 @@
 The ledger records every movement of money and answers how much each account
 holds. It comes first because card payments need a balance to check.
 
-The balance here is the **ledger balance**: money that has already moved. Money
-held for a card payment, and the available balance left after holds, belong to
-`card`.
+The balance here is the **ledger balance**: money that has already moved. The
+**available balance** is what is left of it after [holds](#holds).
 
 Read this file before working on the ledger. Update it in the pull request that
 changes a decision or finishes a slice.
@@ -26,7 +25,7 @@ balance, calculates, and writes the result back.
 
 1. Every balance change can be explained by recorded money movements.
 2. No debit is lost when transactions run at the same time, and a customer or
-   merchant account never spends more than it holds.
+   merchant account never spends more than it has available.
 3. Each sender id and transaction code pair moves money at most once.
    - Same code, same content: return the first result, including a refusal.
    - Same code, different content: reject and move no money.
@@ -55,7 +54,7 @@ the back office.
 - A reversal cannot be reversed. After a wrong reversal, write the correct
   transaction instead, so that nobody has to explain a chain of reversals.
 - Customer and merchant balances never go below zero. A transaction without
-  enough money is refused and writes no lines.
+  enough available money is refused and writes no lines.
 - One transaction moves at most 1,000 billion VND. A mistyped amount without a
   limit could make a balance too large to read, and a reversal has to read it.
 - The sender creates the transaction code before the first attempt and reuses it
@@ -73,7 +72,7 @@ the rule about never going below zero does not apply to it.
 2. If the debited account must not go below zero, lock it, and wait if another
    transaction holds it.
 3. Check whether the code was already processed.
-4. If the account was locked, check its balance.
+4. If the account was locked, check its available balance.
 5. Write the code, the result and both lines together.
 6. Release any lock and return the result.
 
@@ -83,18 +82,58 @@ date by the time the lines are written.
 A deposit locks no account, so it writes the code before the lines instead of
 checking for it.
 
+## Holds
+
+A hold promises part of a customer's money to one merchant. No money has moved,
+so it is a row in its own table and not a debit or credit line.
+
+- Available balance = ledger balance minus the holds that are open and have not
+  ended. Every hold, payment and reversal checks it after locking the account.
+- A hold records the customer, the merchant, the amount, the reason, who created
+  it and when it ends, so that the bank can explain it to the customer.
+- Collecting writes the two lines and closes the hold in one database
+  transaction. It is a wrong request if the merchant is another one, the amount
+  is above the hold, or the hold was already collected. Another merchant gets the
+  same answer as for an unknown hold.
+- Within its time, a hold always covers the merchant. After that, the merchant is
+  paid only if the available balance is enough for the whole amount. A merchant
+  that wants less has to ask again with a new code.
+- Holds and collections are processed once per code, like every other request.
+  They share the table of processed codes, so that one code cannot hold money and
+  also move it.
+
 ## Decisions
+
+### Holds: kept in the ledger
+
+| Option | Why it was or was not chosen |
+|---|---|
+| In `ledger` | Chosen: every way of spending respects them, and the account is already locked here |
+| In `card` | Rejected: money spent without the card would ignore them |
+| In a module between `card` and `ledger` | Rejected: one more layer, and a direct call to the ledger would still ignore them |
+
+A hold ends by its time, compared on each read. A nightly job that closes holds
+was rejected: when it fails, customers cannot use their money.
+
+### Collected holds: closed by the transaction that collects them
+
+| Option | Why it was or was not chosen |
+|---|---|
+| The transaction names its hold | Chosen: the row that moves the money also closes the hold, and a unique constraint allows that only once. A reversal names its transaction in the same way |
+| The hold gets a status | Rejected: two rows would always have to agree. It would save 0.2 ms for each payment |
 
 ### Model: business rules live in domain objects
 
 | Class | Responsibility |
 |---|---|
 | `Account` | How debits and credits change its balance |
-| `LedgerTransaction` | What makes a transaction valid, and whether a balance covers it |
-| `TransactionResult` | The answer to a payment or a reversal: accepted or refused |
+| `LedgerTransaction` | What makes a transaction valid |
+| `Funds` | The balance and the held part of an account, and whether the rest covers an amount |
+| `Hold` | Whose money may be held, for whom and for how long |
+| `TransactionResult`, `HoldResult` | The answer to a payment, a reversal or a hold: accepted or refused |
 | `TransactionCode` | The sender id and code that name one request |
 | `RequestInfo` | What every request brings: its code, a `Reason` and a `Creator` |
-| `AccountId`, `Amount` | Which account, and how much money moves, above zero and within the limit |
+| `AccountId`, `HoldId`, `Amount` | Which account or hold, and how much money, above zero and within the limit |
 | `ProcessedCode` | What a code asked for and the answer it got |
 | `LedgerRepository` | An interface: what the ledger needs from storage |
 | `JdbcLedgerRepository` | All SQL, through `JdbcClient` |
@@ -215,8 +254,8 @@ refused.
 | Throw an exception | Chosen: the request is wrong, and stays wrong however often it is sent |
 | Return a refusal | Rejected: it would look like a shortage, which can succeed later |
 
-A reversal locks the account that loses the money and checks its balance, as a
-payment does.
+A reversal locks the account that loses the money and checks its available
+balance, as a payment does.
 
 ## Assumptions
 
@@ -326,6 +365,81 @@ another one.
 
 A balance is still added up on each read, so a merchant keeps getting slower as
 its lines accumulate.
+
+### Adding up holds, without and with an index on the customer
+
+Every payment and every hold adds up the holds of the customer. A hold stays in
+its table after it is collected or has ended, so the table keeps growing. The
+benchmark now has 1 million holds, 10 for each customer. Hypotheses, written
+before measuring:
+
+- Without an index, a payment gets 20 to 40 ms slower, because PostgreSQL reads
+  the whole table to find 10 holds.
+- With an index, a payment takes at most 0.5 ms more than with an empty table.
+- A hold behaves like a payment, because it reads the same.
+- A deposit does not change, because it reads no holds.
+
+Median of 51 runs, after 10 runs to warm up. Three rounds in one process, each
+with the three states in a different order, so that none is always measured last.
+Compare only the numbers in this table:
+
+| Action | Empty table | 1 million holds, no index | 1 million holds, index | Hypothesis |
+|---|---|---|---|---|
+| Payment | 1.9, 2.2, 1.6 ms | 24.6, 25.5, 25.5 ms | 1.9, 1.8, 2.0 ms | Holds: 23 ms slower, then no slower |
+| Hold | 1.5, 1.7, 1.3 ms | 25.3, 26.9, 23.4 ms | 1.5, 1.6, 1.5 ms | Holds: like a payment |
+| Deposit | 1.4, 1.3, 1.1 ms | 1.7, 1.0, 1.7 ms | 1.6, 1.4, 1.2 ms | Holds: less than runs of one round differ |
+
+The query plan shows that PostgreSQL reads all 1 million holds without the index,
+with three processes for one read. With it, it reads 10. The index takes 11 MB
+next to a table of 96 MB, and a new hold is not measurably slower to write.
+
+### Leaving out collected holds
+
+A collected hold must no longer count, so adding up the holds now looks for the
+transaction that collected each one. In the benchmark all 1 million holds are
+collected. Hypotheses, written before measuring:
+
+- With 10 holds, a payment takes at most 0.2 ms more. The unique constraint has an
+  index, so PostgreSQL looks up each hold there and does not read the table.
+- With 1,000 holds, a payment takes 1 to 3 ms more, because there are 100 times as
+  many lookups.
+
+Two runs, each with new data. A number is the median of 5 rounds with 51 payments
+each, after one round to warm up. Before and after took turns to go first:
+
+| Payment by a customer with | Before | After | Hypothesis |
+|---|---|---|---|
+| 10 holds | 1.7, 1.8 ms | 1.9, 2.0 ms | Holds: 0.2 ms slower |
+| 1,000 holds | 1.8, 1.8 ms | 2.7, 6.3 ms | Does not hold: 0.9 ms slower, or 4.5 ms |
+
+- With 10 holds, most of the difference is planning: 0.16 ms instead of 0.03 ms.
+- With 1,000 holds, PostgreSQL started a second process in one of the runs, which
+  takes longer than the read itself. It decides this from a random sample of the
+  table, so nobody can tell in advance.
+
+This grows with every hold a customer ever had, so the next step measures again.
+
+### Leaving out ended holds
+
+Adding up the holds now skips those that have ended, before it looks for their
+collections. Hypotheses, written before measuring:
+
+- With 10 holds that have not ended, a payment takes at most 0.1 ms more.
+- With 1,000 holds, of which 20 have not ended, a payment takes at most 0.5 ms more
+  than with 10 holds, and PostgreSQL never starts a second process.
+
+Three runs, each with new data, measured like the step before. The machine was
+slower this time, so compare only the numbers in this table:
+
+| Payment by a customer with | Before | After | Hypothesis |
+|---|---|---|---|
+| 10 holds, none ended | 2.9, 3.2, 2.8 ms | 2.7, 3.1, 2.9 ms | Holds: no slowdown to see |
+| 1,000 holds, 980 ended | 9.6, 4.4, 3.8 ms | 3.1, 3.0, 3.1 ms | Holds: at most 0.4 ms more than with 10 |
+
+PostgreSQL still reads all 1,000 holds of the customer, in about 0.1 ms, but looks
+for the collections of only 20. It started no second process in these runs. It
+could again for a customer with several thousand holds, because it cannot tell how
+many have ended and guesses a third.
 
 ## Slices
 

@@ -46,7 +46,7 @@ class LedgerServiceTest {
 
     @BeforeEach
     void createAccounts() {
-        jdbc.sql("TRUNCATE account, ledger_transaction, ledger_line, processed_code").update();
+        jdbc.sql("TRUNCATE account, ledger_transaction CASCADE").update();
         cash = insertAccount("BANK_CASH");
         customer = insertAccount("CUSTOMER");
         merchant = insertAccount("MERCHANT");
@@ -122,6 +122,182 @@ class LedgerServiceTest {
 
         assertThat(result).isEqualTo(new TransactionResult.Refused());
         assertThat(countRows()).isEqualTo("transactions=1, lines=2");
+    }
+
+    @Test
+    void spendsOnlyTheMoneyThatIsNotHeld() {
+        deposit("B1", 100_000);
+        hold("H1", 80_000);
+
+        assertThat(pay("A1", 50_000)).isEqualTo(new TransactionResult.Refused());
+        assertThat(pay("A2", 20_000)).isInstanceOf(TransactionResult.Accepted.class);
+        assertThat(ledger.balanceOf(customer)).isEqualTo(80_000);
+    }
+
+    @Test
+    void holdsOnlyTheMoneyThatIsNotHeldYetAndMovesNone() {
+        deposit("B1", 100_000);
+
+        assertThat(hold("H1", 80_000)).isInstanceOf(HoldResult.Accepted.class);
+        assertThat(hold("H2", 50_000)).isEqualTo(new HoldResult.Refused());
+        assertThat(hold("H3", 20_000)).isInstanceOf(HoldResult.Accepted.class);
+        assertThat(ledger.balanceOf(customer)).isEqualTo(100_000);
+    }
+
+    @Test
+    void freesTheWholeHoldWhenPartOfItIsCollected() {
+        deposit("B1", 100_000);
+        HoldId hold = heldFor("H1", 80_000);
+        hold("H2", 10_000);
+
+        assertThat(collect("C1", hold, 60_000)).isInstanceOf(TransactionResult.Accepted.class);
+        assertThat(ledger.balanceOf(merchant)).isEqualTo(60_000);
+        assertThat(pay("A1", 30_001)).isEqualTo(new TransactionResult.Refused());
+        assertThat(pay("A2", 30_000)).isInstanceOf(TransactionResult.Accepted.class);
+    }
+
+    @Test
+    void sendingACollectionAgainMovesTheMoneyOnce() {
+        deposit("B1", 100_000);
+        HoldId hold = heldFor("H1", 80_000);
+
+        TransactionResult first = collect("C1", hold, 60_000);
+
+        assertThat(collect("C1", hold, 60_000)).isEqualTo(first);
+        assertThat(ledger.balanceOf(merchant)).isEqualTo(60_000);
+    }
+
+    @Test
+    void movesNothingWhenTheHoldDoesNotAllowTheCollection() {
+        deposit("B1", 100_000);
+        HoldId hold = heldFor("H1", 80_000);
+        AccountId other = insertAccount("MERCHANT");
+
+        assertThatIllegalArgumentException().isThrownBy(() -> collect("C1", hold, 80_001))
+                .withMessage("cannot collect 80001 from a hold of 80000");
+        // The same answer as for an unknown hold, so that nobody can find out what others hold.
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> ledger.collect(request("merchant-2", "C1"), hold, other, new Amount(80_000)))
+                .withMessage("hold does not exist: " + hold.value());
+        assertThatIllegalArgumentException().isThrownBy(() -> collect("C1", new HoldId(-1), 80_000))
+                .withMessage("hold does not exist: -1");
+        assertThat(collect("C1", hold, 80_000)).isInstanceOf(TransactionResult.Accepted.class);
+    }
+
+    @Test
+    void collectsAHoldOnceWhenAskedTwiceAtTheSameTime() {
+        deposit("B1", 100_000);
+        HoldId hold = heldFor("H1", 40_000);
+
+        List<CompletableFuture<TransactionResult>> collections =
+                startTogether(() -> collect("C1", hold, 40_000), () -> collect("C2", hold, 40_000));
+        List<String> outcomes = collections.stream().map(collection -> collection.handle((result, error) ->
+                error == null ? "moved" : error.getCause().getMessage()).join()).toList();
+
+        assertThat(outcomes).containsExactlyInAnyOrder("moved", "hold " + hold.value() + " was already collected");
+        assertThat(ledger.balanceOf(merchant)).isEqualTo(40_000);
+    }
+
+    @Test
+    void refusesOneCodeForTwoCollectionsOfTheSameAmount() {
+        deposit("B1", 100_000);
+        HoldId second = heldFor("H2", 40_000);
+        collect("C1", heldFor("H1", 40_000), 40_000);
+
+        assertThatIllegalArgumentException().isThrownBy(() -> collect("C1", second, 40_000))
+                .withMessageContaining("already used");
+    }
+
+    @Test
+    void reversingACollectionGivesTheMoneyBackAndKeepsTheHoldClosed() {
+        deposit("B1", 100_000);
+        HoldId hold = heldFor("H1", 80_000);
+        long collection = ((TransactionResult.Accepted) collect("C1", hold, 80_000)).transactionId();
+
+        assertThat(reverse("R1", collection)).isInstanceOf(TransactionResult.Accepted.class);
+        assertThat(pay("A1", 100_000)).isInstanceOf(TransactionResult.Accepted.class);
+    }
+
+    @Test
+    void holdsMoneyForSevenDays() {
+        deposit("B1", 100_000);
+        hold("H1", 80_000);
+
+        long days = jdbc.sql("SELECT round(extract(epoch FROM expires_at - created_at) / 86400) FROM hold")
+                .query(Long.class).single();
+        assertThat(days).isEqualTo(7);
+    }
+
+    @Test
+    void freesHeldMoneyWhenTheHoldEnds() {
+        deposit("B1", 100_000);
+        hold("H1", 80_000);
+        endHolds();
+        hold("H2", 30_000);
+
+        assertThat(pay("A1", 70_001)).isEqualTo(new TransactionResult.Refused());
+        assertThat(pay("A2", 70_000)).isInstanceOf(TransactionResult.Accepted.class);
+    }
+
+    @Test
+    void paysALateMerchantInFullOnlyWhenEnoughIsAvailable() {
+        deposit("B1", 100_000);
+        HoldId hold = heldFor("H1", 80_000);
+        endHolds();
+        hold("H2", 50_000);
+
+        assertThat(collect("C1", hold, 80_000)).isEqualTo(new TransactionResult.Refused());
+        assertThat(ledger.balanceOf(merchant)).isZero();
+
+        deposit("B2", 30_000);
+        assertThat(collect("C1", hold, 80_000)).isEqualTo(new TransactionResult.Refused());
+        assertThat(collect("C2", hold, 80_000)).isInstanceOf(TransactionResult.Accepted.class);
+        assertThat(ledger.balanceOf(customer)).isEqualTo(50_000);
+    }
+
+    @Test
+    void acceptsOnlyOneOfAHoldAndAPaymentAtTheSameTime() {
+        deposit("B1", 100_000);
+
+        List<CompletableFuture<Object>> requests = startTogether(() -> hold("H1", 80_000), () -> pay("A1", 80_000));
+        List<Object> results = requests.stream().map(CompletableFuture::join).toList();
+
+        assertThat(results).filteredOn(result ->
+                result instanceof HoldResult.Refused || result instanceof TransactionResult.Refused).hasSize(1);
+    }
+
+    @Test
+    void sendingAHoldAgainReturnsTheFirstResult() {
+        deposit("B1", 100_000);
+        HoldResult accepted = hold("H1", 80_000);
+        HoldResult refused = hold("H2", 50_000);
+        deposit("B2", 100_000);
+
+        assertThat(hold("H1", 80_000)).isEqualTo(accepted);
+        assertThat(hold("H2", 50_000)).isEqualTo(refused);
+        assertThat(pay("A1", 120_000)).isInstanceOf(TransactionResult.Accepted.class);
+    }
+
+    @Test
+    void refusesOneCodeForAHoldAndAPayment() {
+        deposit("B1", 100_000);
+        hold("H1", 30_000);
+        pay("A1", 30_000);
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> pay("H1", 30_000)).withMessageContaining("already used");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> hold("A1", 30_000)).withMessageContaining("already used");
+    }
+
+    @Test
+    void ignoresTheHoldsOfAnotherCustomer() {
+        AccountId other = insertAccount("CUSTOMER");
+        deposit("B1", 100_000);
+        deposit("B2", other, 80_000);
+        hold("H1", other, 80_000);
+
+        assertThat(pay("A1", 100_000)).isInstanceOf(TransactionResult.Accepted.class);
     }
 
     @Test
@@ -286,6 +462,24 @@ class LedgerServiceTest {
     }
 
     @Test
+    void keepsTheHoldOpenWhenACollectionFailsHalfway() {
+        deposit("B1", 100_000);
+        HoldId hold = heldFor("H1", 80_000);
+        jdbc.sql("ALTER TABLE ledger_line ADD CONSTRAINT test_no_merchant CHECK (account_id <> %d)"
+                .formatted(merchant.value())).update();
+        try {
+            assertThatExceptionOfType(DataIntegrityViolationException.class)
+                    .isThrownBy(() -> collect("C1", hold, 60_000)).withMessageContaining("test_no_merchant");
+        } finally {
+            jdbc.sql("ALTER TABLE ledger_line DROP CONSTRAINT test_no_merchant").update();
+        }
+
+        assertThat(ledger.balanceOf(customer)).isEqualTo(100_000);
+        assertThat(pay("A1", 20_001)).isEqualTo(new TransactionResult.Refused());
+        assertThat(collect("C1", hold, 60_000)).isInstanceOf(TransactionResult.Accepted.class);
+    }
+
+    @Test
     void reversalGivesTheMoneyBackOnce() {
         deposit("B1", 500_000);
         long wrongPayment = ((TransactionResult.Accepted) pay("A1", 500_000)).transactionId();
@@ -305,6 +499,14 @@ class LedgerServiceTest {
 
         assertThat(reverse("R1", deposit)).isEqualTo(new TransactionResult.Refused());
         assertThat(ledger.balanceOf(customer)).isEqualTo(70_000);
+    }
+
+    @Test
+    void refusesAReversalOfHeldMoney() {
+        long deposit = deposit("B1", 100_000);
+        hold("H1", 80_000);
+
+        assertThat(reverse("R1", deposit)).isEqualTo(new TransactionResult.Refused());
     }
 
     @Test
@@ -364,6 +566,26 @@ class LedgerServiceTest {
                 .param(type).query(Long.class).single());
     }
 
+    private HoldResult hold(String code, long amount) {
+        return hold(code, customer, amount);
+    }
+
+    private HoldResult hold(String code, AccountId payer, long amount) {
+        return ledger.hold(request("terminal-1", code), payer, merchant, new Amount(amount));
+    }
+
+    private void endHolds() {
+        jdbc.sql("UPDATE hold SET created_at = now() - interval '7 days', expires_at = now()").update();
+    }
+
+    private HoldId heldFor(String code, long amount) {
+        return ((HoldResult.Accepted) hold(code, amount)).holdId();
+    }
+
+    private TransactionResult collect(String code, HoldId hold, long amount) {
+        return ledger.collect(request("merchant-1", code), hold, merchant, new Amount(amount));
+    }
+
     private long deposit(String code, long amount) {
         return deposit(code, customer, amount);
     }
@@ -391,7 +613,7 @@ class LedgerServiceTest {
     // Blocks writing but not reading, so both requests are under way before either can finish.
     private <T> List<CompletableFuture<T>> startTogether(Supplier<T> first, Supplier<T> second) {
         return transaction.execute(status -> {
-            jdbc.sql("LOCK TABLE ledger_transaction IN SHARE MODE").update();
+            jdbc.sql("LOCK TABLE ledger_transaction, hold IN SHARE MODE").update();
             var started = List.of(CompletableFuture.supplyAsync(first), CompletableFuture.supplyAsync(second));
             await().until(() -> countWaitingForLocks() == 2);
             return started;

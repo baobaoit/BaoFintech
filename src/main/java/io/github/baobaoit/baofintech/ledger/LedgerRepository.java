@@ -35,6 +35,16 @@ interface LedgerRepository {
     long balanceOf(Account account);
 
     /**
+     * Adds up the money of the account that is still promised to merchants, without holds that
+     * were collected or have ended. Lock the account first, or a new hold can be saved right after
+     * this returns.
+     *
+     * @param account an account that exists
+     * @return whole VND, zero when nothing is held
+     */
+    long heldOf(Account account);
+
+    /**
      * Saves the transaction with its debit and credit lines. The caller must run this in a database
      * transaction, or a failure can leave only some of them saved.
      *
@@ -44,6 +54,14 @@ interface LedgerRepository {
     long save(LedgerTransaction transaction);
 
     /**
+     * Saves the hold, which ends {@link Hold#DAYS} days from now.
+     *
+     * @param hold the promise to save
+     * @return the id given to the saved hold
+     */
+    long save(Hold hold);
+
+    /**
      * Reads one saved transaction with its accounts and amount.
      *
      * @param id the transaction id
@@ -51,6 +69,32 @@ interface LedgerRepository {
      * @throws IllegalArgumentException if the transaction does not exist
      */
     LedgerTransaction findTransaction(long id);
+
+    /**
+     * Reads one saved hold. It may already be collected.
+     *
+     * @param id the hold id
+     * @return the hold, never null
+     * @throws IllegalArgumentException if the hold does not exist
+     */
+    Hold findHold(HoldId id);
+
+    /**
+     * Tells whether the time of the hold is over, by the clock of the database.
+     *
+     * @param holdId a hold that exists
+     * @return true when the hold no longer keeps its money for the merchant
+     */
+    boolean hasEnded(long holdId);
+
+    /**
+     * Tells whether the money of the hold was collected. Lock the customer's account first, or it can
+     * be collected right after this returns.
+     *
+     * @param holdId the hold that may be closed
+     * @return true when a collection of it is saved
+     */
+    boolean isCollected(long holdId);
 
     /**
      * Tells whether a reversal of the transaction is saved.
