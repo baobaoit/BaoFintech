@@ -10,5 +10,4 @@ INSERT INTO ledger_transaction (type, reason, created_by) VALUES ('DEPOSIT', 'Ca
 INSERT INTO ledger_line (transaction_id, account_id, side, amount)
 VALUES (1, 1, 'DEBIT', 100000), (1, 2, 'CREDIT', 100000);
 
-INSERT INTO card (token, account_id, locked, last_day)
-VALUES ('card-1', 2, false, '2099-12-31'), ('card-2', 2, true, '2099-12-31');
+INSERT INTO card (token, account_id, last_day) VALUES ('card-1', 2, '2099-12-31');

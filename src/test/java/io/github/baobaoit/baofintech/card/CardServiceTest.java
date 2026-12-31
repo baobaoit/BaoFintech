@@ -9,9 +9,11 @@ import io.github.baobaoit.baofintech.PostgresTestConfiguration;
 import io.github.baobaoit.baofintech.card.CardPaymentResult.Accepted;
 import io.github.baobaoit.baofintech.card.CardPaymentResult.Refused;
 import io.github.baobaoit.baofintech.ledger.LedgerService;
+import java.security.GeneralSecurityException;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,12 +43,13 @@ class CardServiceTest {
     LedgerService ledger;
 
     TestAccounts accounts;
+    TestCard card;
 
     @BeforeEach
-    void createCard() {
+    void createCard() throws GeneralSecurityException {
         accounts = TestAccounts.create(jdbc, ledger);
-        jdbc.sql("INSERT INTO card (token, account_id, last_day) VALUES ('card-1', ?, '2099-12-31')")
-                .param(accounts.customer()).update();
+        card = TestCard.create();
+        insertCard("card-1", card.publicKey());
     }
 
     @Test
@@ -83,12 +86,30 @@ class CardServiceTest {
                 .withMessage("code A1 of terminal-1 was already used for a different payment");
     }
 
+    // One message for all, so that nobody can find out which tokens exist.
     @Test
-    void savesNothingForAnUnknownCard() {
-        assertThatIllegalArgumentException().isThrownBy(() -> pay("A1", "card-2", 80_000))
-                .withMessage("card is unknown");
+    void savesNothingUnlessTheCardSignedThePayment() throws GeneralSecurityException {
+        insertCard("card-without-key", null);
+        CardPayment forged = payment("A1", "card-1", 80_000);
+        CardSignature forgedSignature = TestCard.create().sign(forged);
+
+        for (ThrowingCallable attempt : List.<ThrowingCallable>of(() -> cards.pay(forged, forgedSignature),
+                () -> pay("A1", "card-without-key", 80_000), () -> pay("A1", "unknown-card", 80_000))) {
+            assertThatIllegalArgumentException().isThrownBy(attempt)
+                    .withMessage("card is unknown or the signature is wrong");
+        }
 
         assertThat(pay("A1", 80_000)).isInstanceOf(Accepted.class);
+    }
+
+    @Test
+    void refusesAnOldSignatureUnlessThePaymentHasAnAnswer() {
+        CardPayment answered = payment("A1", "card-1", 80_000);
+        CardPayment late = payment("A2", "card-1", 10_000);
+        CardPaymentResult accepted = pay("A1", 80_000);
+
+        assertThat(cards.pay(answered, card.sign(answered, 310))).isEqualTo(accepted);
+        assertThat(cards.pay(late, card.sign(late, 310))).isEqualTo(new Refused(Refused.Reason.SIGNATURE_NOT_RECENT));
     }
 
     @Test
@@ -127,7 +148,17 @@ class CardServiceTest {
     }
 
     private CardPaymentResult pay(String code, String token, long amount) {
-        return cards.pay(new CardPayment("terminal-1", code, new CardToken(token), accounts.merchant(), amount));
+        CardPayment payment = payment(code, token, amount);
+        return cards.pay(payment, card.sign(payment));
+    }
+
+    private CardPayment payment(String code, String token, long amount) {
+        return new CardPayment("terminal-1", code, new CardToken(token), accounts.merchant(), amount);
+    }
+
+    private void insertCard(String token, String publicKey) {
+        jdbc.sql("INSERT INTO card (token, account_id, last_day, public_key) VALUES (?, ?, '2099-12-31', ?)")
+                .params(token, accounts.customer(), publicKey).update();
     }
 
     private void lockCard(boolean locked) {

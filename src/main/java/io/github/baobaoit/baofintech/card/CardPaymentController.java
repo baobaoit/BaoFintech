@@ -23,7 +23,8 @@ class CardPaymentController {
         this.cards = cards;
     }
 
-    record Request(String terminalId, String code, String cardToken, long merchantId, long amount) {
+    record Request(String terminalId, String code, String cardToken, long merchantId, long amount,
+            long signedAt, String signature) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -35,7 +36,7 @@ class CardPaymentController {
     Response pay(@RequestBody Request request) {
         CardPayment payment = new CardPayment(request.terminalId(), request.code(),
                 new CardToken(request.cardToken()), request.merchantId(), request.amount());
-        return switch (cards.pay(payment)) {
+        return switch (cards.pay(payment, new CardSignature(request.signedAt(), request.signature()))) {
             case Accepted accepted -> new Response("ACCEPTED", accepted.holdId(), null);
             case Refused refused -> new Response("REFUSED", null, refused.reason());
         };

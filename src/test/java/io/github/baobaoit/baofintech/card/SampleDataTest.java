@@ -3,10 +3,12 @@ package io.github.baobaoit.baofintech.card;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.baobaoit.baofintech.PostgresTestConfiguration;
+import java.security.GeneralSecurityException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,15 +23,17 @@ class SampleDataTest {
     CardService cards;
 
     @Test
-    void givesTheAnswersShownInTheReadme() {
-        assertThat(pay("A1", "card-1", 80_000)).isEqualTo(new CardPaymentResult.Accepted(1));
-        assertThat(pay("A2", "card-1", 50_000))
+    void givesTheAnswersShownInTheReadme(@Autowired JdbcClient jdbc) throws GeneralSecurityException {
+        TestCard card = TestCard.create();
+        jdbc.sql("UPDATE card SET public_key = ? WHERE token = 'card-1'").param(card.publicKey()).update();
+
+        assertThat(pay(card, "A1", 80_000)).isEqualTo(new CardPaymentResult.Accepted(1));
+        assertThat(pay(card, "A2", 50_000))
                 .isEqualTo(new CardPaymentResult.Refused(CardPaymentResult.Refused.Reason.NOT_ENOUGH_MONEY));
-        assertThat(pay("A3", "card-2", 1_000))
-                .isEqualTo(new CardPaymentResult.Refused(CardPaymentResult.Refused.Reason.CARD_NOT_USABLE));
     }
 
-    private CardPaymentResult pay(String code, String token, long amount) {
-        return cards.pay(new CardPayment("terminal-1", code, new CardToken(token), 3, amount));
+    private CardPaymentResult pay(TestCard card, String code, long amount) {
+        CardPayment payment = new CardPayment("terminal-1", code, new CardToken("card-1"), 3, amount);
+        return cards.pay(payment, card.sign(payment));
     }
 }
