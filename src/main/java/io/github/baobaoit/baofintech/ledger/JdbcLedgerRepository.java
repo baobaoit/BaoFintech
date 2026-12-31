@@ -110,6 +110,23 @@ class JdbcLedgerRepository implements LedgerRepository {
     }
 
     @Override
+    public Hold findHold(HoldId id) {
+        return jdbc.sql("SELECT reason, created_by, customer_id, merchant_id, amount FROM hold WHERE id = ?")
+                .param(id.value())
+                .query((row, number) -> new Hold(
+                        new Reason(row.getString("reason")), new Creator(row.getString("created_by")),
+                        findAccount(new AccountId(row.getLong("customer_id"))),
+                        findAccount(new AccountId(row.getLong("merchant_id"))), new Amount(row.getLong("amount"))))
+                .optional().orElseThrow(id::unknown);
+    }
+
+    @Override
+    public boolean isCollected(long holdId) {
+        return jdbc.sql("SELECT EXISTS (SELECT FROM ledger_transaction WHERE collected_hold_id = ?)")
+                .param(holdId).query(Boolean.class).single();
+    }
+
+    @Override
     public boolean isReversed(long transactionId) {
         return jdbc.sql("SELECT EXISTS (SELECT FROM ledger_transaction WHERE reversed_transaction_id = ?)")
                 .param(transactionId).query(Boolean.class).single();

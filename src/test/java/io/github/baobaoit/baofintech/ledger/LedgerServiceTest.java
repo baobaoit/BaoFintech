@@ -147,12 +147,75 @@ class LedgerServiceTest {
     @Test
     void freesTheWholeHoldWhenPartOfItIsCollected() {
         deposit("B1", 100_000);
-        HoldResult.Accepted collected = (HoldResult.Accepted) hold("H1", 80_000);
+        HoldId hold = heldFor("H1", 80_000);
         hold("H2", 10_000);
-        collect(collected.holdId(), 60_000);
 
+        assertThat(collect("C1", hold, 60_000)).isInstanceOf(TransactionResult.Accepted.class);
+        assertThat(ledger.balanceOf(merchant)).isEqualTo(60_000);
         assertThat(pay("A1", 30_001)).isEqualTo(new TransactionResult.Refused());
         assertThat(pay("A2", 30_000)).isInstanceOf(TransactionResult.Accepted.class);
+    }
+
+    @Test
+    void sendingACollectionAgainMovesTheMoneyOnce() {
+        deposit("B1", 100_000);
+        HoldId hold = heldFor("H1", 80_000);
+
+        TransactionResult first = collect("C1", hold, 60_000);
+
+        assertThat(collect("C1", hold, 60_000)).isEqualTo(first);
+        assertThat(ledger.balanceOf(merchant)).isEqualTo(60_000);
+    }
+
+    @Test
+    void movesNothingWhenTheHoldDoesNotAllowTheCollection() {
+        deposit("B1", 100_000);
+        HoldId hold = heldFor("H1", 80_000);
+        AccountId other = insertAccount("MERCHANT");
+
+        assertThatIllegalArgumentException().isThrownBy(() -> collect("C1", hold, 80_001))
+                .withMessage("cannot collect 80001 from a hold of 80000");
+        // The same answer as for an unknown hold, so that nobody can find out what others hold.
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> ledger.collect(request("merchant-2", "C1"), hold, other, new Amount(80_000)))
+                .withMessage("hold does not exist: " + hold.value());
+        assertThatIllegalArgumentException().isThrownBy(() -> collect("C1", new HoldId(-1), 80_000))
+                .withMessage("hold does not exist: -1");
+        assertThat(collect("C1", hold, 80_000)).isInstanceOf(TransactionResult.Accepted.class);
+    }
+
+    @Test
+    void collectsAHoldOnceWhenAskedTwiceAtTheSameTime() {
+        deposit("B1", 100_000);
+        HoldId hold = heldFor("H1", 40_000);
+
+        List<CompletableFuture<TransactionResult>> collections =
+                startTogether(() -> collect("C1", hold, 40_000), () -> collect("C2", hold, 40_000));
+        List<String> outcomes = collections.stream().map(collection -> collection.handle((result, error) ->
+                error == null ? "moved" : error.getCause().getMessage()).join()).toList();
+
+        assertThat(outcomes).containsExactlyInAnyOrder("moved", "hold " + hold.value() + " was already collected");
+        assertThat(ledger.balanceOf(merchant)).isEqualTo(40_000);
+    }
+
+    @Test
+    void refusesOneCodeForTwoCollectionsOfTheSameAmount() {
+        deposit("B1", 100_000);
+        HoldId second = heldFor("H2", 40_000);
+        collect("C1", heldFor("H1", 40_000), 40_000);
+
+        assertThatIllegalArgumentException().isThrownBy(() -> collect("C1", second, 40_000))
+                .withMessageContaining("already used");
+    }
+
+    @Test
+    void reversingACollectionGivesTheMoneyBackAndKeepsTheHoldClosed() {
+        deposit("B1", 100_000);
+        HoldId hold = heldFor("H1", 80_000);
+        long collection = ((TransactionResult.Accepted) collect("C1", hold, 80_000)).transactionId();
+
+        assertThat(reverse("R1", collection)).isInstanceOf(TransactionResult.Accepted.class);
+        assertThat(pay("A1", 100_000)).isInstanceOf(TransactionResult.Accepted.class);
     }
 
     @Test
@@ -466,18 +529,12 @@ class LedgerServiceTest {
         return ledger.hold(request("terminal-1", code), payer, merchant, new Amount(amount));
     }
 
-    // LedgerService cannot collect yet, so this writes the rows of a collection.
-    private void collect(HoldId hold, long amount) {
-        jdbc.sql("""
-                        WITH collection AS (
-                            INSERT INTO ledger_transaction (type, reason, created_by, collected_hold_id)
-                            VALUES ('COLLECTION', 'Coffee', 'merchant-1', ?) RETURNING id
-                        )
-                        INSERT INTO ledger_line (transaction_id, account_id, side, amount)
-                        VALUES ((SELECT id FROM collection), ?, 'DEBIT', ?),
-                               ((SELECT id FROM collection), ?, 'CREDIT', ?)
-                        """)
-                .params(hold.value(), customer.value(), amount, merchant.value(), amount).update();
+    private HoldId heldFor(String code, long amount) {
+        return ((HoldResult.Accepted) hold(code, amount)).holdId();
+    }
+
+    private TransactionResult collect(String code, HoldId hold, long amount) {
+        return ledger.collect(request("merchant-1", code), hold, merchant, new Amount(amount));
     }
 
     private long deposit(String code, long amount) {

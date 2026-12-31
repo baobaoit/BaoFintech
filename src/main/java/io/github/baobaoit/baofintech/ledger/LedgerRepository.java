@@ -70,6 +70,24 @@ interface LedgerRepository {
     LedgerTransaction findTransaction(long id);
 
     /**
+     * Reads one saved hold. It may already be collected.
+     *
+     * @param id the hold id
+     * @return the hold, never null
+     * @throws IllegalArgumentException if the hold does not exist
+     */
+    Hold findHold(HoldId id);
+
+    /**
+     * Tells whether the money of the hold was collected. Lock the customer's account first, or it can
+     * be collected right after this returns.
+     *
+     * @param holdId the hold that may be closed
+     * @return true when a collection of it is saved
+     */
+    boolean isCollected(long holdId);
+
+    /**
      * Tells whether a reversal of the transaction is saved.
      *
      * @param transactionId the transaction that may have been reversed
