@@ -86,7 +86,8 @@ A refusal is 200, because the bank understood the request and decided.
 {"merchantId": 3, "code": "C1", "holdId": 1, "amount": 60000}
 ```
 
-The statuses mean the same. 200 has a `transactionId`, and there is no refusal yet.
+The statuses mean the same. 200 is `ACCEPTED` with a `transactionId`, or `REFUSED`
+when the hold has ended and the customer has too little for the whole amount.
 400 is also the answer when the hold is already collected, is for another merchant
 or holds less than the amount.
 
@@ -144,4 +145,4 @@ calling `LedgerService`.
 | 2 | API to pay by card, with the token only | On a real Tomcat 11, `curl` gets an accepted and a refused payment; a locked card is refused. See the [README](../README.md) | Done |
 | 3 | The card signs each payment | A copied token can no longer pay, and a changed amount is rejected | Done |
 | 4 | Collect the money, with its API | 60,000 of 80,000 held leaves the customer 40,000; a failure in between changes nothing | Done |
-| 5 | End of a hold | After 7 days the money is available again; collecting late works only when enough is available | Planned |
+| 5 | End of a hold | After 7 days the money is available again; collecting late works only when enough is available | Done |

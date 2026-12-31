@@ -47,14 +47,21 @@ class CardPaymentController {
     record CollectionRequest(long merchantId, String code, long holdId, long amount) {
     }
 
-    record CollectionResponse(String status, long transactionId) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record CollectionResponse(String status, Long transactionId, Refused.Reason reason) {
     }
 
     // Goes past CardService: the bank promised this money, so a card that was locked since does not matter.
     @PostMapping("/card-collections")
     CollectionResponse collect(@RequestBody CollectionRequest request) {
-        return new CollectionResponse("ACCEPTED", ledger.collect(new CardCollection(
-                request.merchantId(), request.code(), request.holdId(), request.amount())));
+        CardCollection collection = new CardCollection(
+                request.merchantId(), request.code(), request.holdId(), request.amount());
+        return switch (ledger.collect(collection)) {
+            case CardCollectionResult.Accepted accepted ->
+                    new CollectionResponse("ACCEPTED", accepted.transactionId(), null);
+            case CardCollectionResult.Refused refused ->
+                    new CollectionResponse("REFUSED", null, Refused.Reason.NOT_ENOUGH_MONEY);
+        };
     }
 
     @ExceptionHandler

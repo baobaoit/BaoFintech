@@ -40,6 +40,19 @@ Then pay 80,000 by card with `java dev/CardTerminal.java pay A1 80000`.
 curl -i http://localhost:8080/card-payments -H 'Content-Type: application/json' -d 'the changed JSON'
 ```
 
+A hold ends after 7 days. To see that, start over with the sample data and a new
+key, and pay 80,000. Then pretend that the days have passed:
+
+```bash
+docker compose exec postgres psql -U postgres -c "UPDATE hold SET created_at = now() - interval '7 days', expires_at = now()"
+```
+
+| Then try | Answer |
+|---|---|
+| `pay A2 50000` | 200, `ACCEPTED`: the customer can use the money again |
+| `collect C1 1 80000` | 200, `REFUSED`: the merchant is late and only 50,000 is left |
+| `collect C2 1 50000` | 200: the merchant asks for less, with a new code |
+
 ### Change the code
 
 After changing the code, run `./mvnw package` and `docker compose restart tomcat`.
