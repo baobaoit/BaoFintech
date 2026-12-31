@@ -64,11 +64,12 @@ class JdbcLedgerRepository implements LedgerRepository {
     @Override
     public long save(LedgerTransaction transaction) {
         long id = jdbc.sql("""
-                        INSERT INTO ledger_transaction (type, reason, created_by, reversed_transaction_id)
-                        VALUES (?, ?, ?, ?) RETURNING id
+                        INSERT INTO ledger_transaction
+                            (type, reason, created_by, reversed_transaction_id, collected_hold_id)
+                        VALUES (?, ?, ?, ?, ?) RETURNING id
                         """)
                 .params(transaction.type().name(), transaction.reason().value(), transaction.creator().value(),
-                        transaction.reversedId())
+                        transaction.reversedId(), transaction.collectedHoldId())
                 .query(Long.class).single();
         insertLine(id, transaction.debit(), "DEBIT", transaction.amount());
         insertLine(id, transaction.credit(), "CREDIT", transaction.amount());
@@ -82,15 +83,15 @@ class JdbcLedgerRepository implements LedgerRepository {
                         VALUES (?, ?, ?, ?, ?, clock_timestamp() + make_interval(days => ?)) RETURNING id
                         """)
                 .params(hold.customer().id().value(), hold.merchant().id().value(), hold.amount().value(),
-                        hold.request().reason().value(), hold.request().creator().value(), Hold.DAYS)
+                        hold.reason().value(), hold.creator().value(), Hold.DAYS)
                 .query(Long.class).single();
     }
 
     @Override
     public LedgerTransaction findTransaction(long id) {
         return jdbc.sql("""
-                        SELECT t.type, t.reason, t.created_by, t.reversed_transaction_id, debit.amount,
-                               debit.account_id AS debit_id, credit.account_id AS credit_id
+                        SELECT t.type, t.reason, t.created_by, t.reversed_transaction_id, t.collected_hold_id,
+                               debit.amount, debit.account_id AS debit_id, credit.account_id AS credit_id
                         FROM ledger_transaction t
                         JOIN ledger_line debit ON debit.transaction_id = t.id AND debit.side = 'DEBIT'
                         JOIN ledger_line credit ON credit.transaction_id = t.id AND credit.side = 'CREDIT'
@@ -102,7 +103,8 @@ class JdbcLedgerRepository implements LedgerRepository {
                         new Reason(row.getString("reason")), new Creator(row.getString("created_by")),
                         findAccount(new AccountId(row.getLong("debit_id"))),
                         findAccount(new AccountId(row.getLong("credit_id"))),
-                        new Amount(row.getLong("amount")), row.getObject("reversed_transaction_id", Long.class)))
+                        new Amount(row.getLong("amount")), row.getObject("reversed_transaction_id", Long.class),
+                        row.getObject("collected_hold_id", Long.class)))
                 .optional()
                 .orElseThrow(() -> new IllegalArgumentException("transaction does not exist: " + id));
     }
