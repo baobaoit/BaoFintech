@@ -18,7 +18,7 @@ class CardTest {
         "true,  2026-12-31T16:59:59Z, false"
     })
     void isUsableUntilTheEndOfItsLastDayInVietnamUnlessLocked(boolean locked, Instant now, boolean usable) {
-        Card card = new Card(new CardToken("card-1"), 1, locked, LocalDate.parse("2026-12-31"));
+        Card card = new Card(new CardToken("card-1"), 1, locked, LocalDate.parse("2026-12-31"), null);
 
         assertThat(card.isUsableAt(now)).isEqualTo(usable);
     }

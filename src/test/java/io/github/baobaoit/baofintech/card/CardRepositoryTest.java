@@ -5,7 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import io.github.baobaoit.baofintech.PostgresTestConfiguration;
 import io.github.baobaoit.baofintech.card.CardPaymentResult.Refused;
+import java.security.KeyPairGenerator;
+import java.security.NoSuchAlgorithmException;
+import java.security.PublicKey;
 import java.time.LocalDate;
+import java.util.Base64;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,11 +41,15 @@ class CardRepositoryTest {
     }
 
     @Test
-    void findsACardByItsToken() {
+    void findsACardByItsToken() throws NoSuchAlgorithmException {
         insertCard("card-1", account);
 
         assertThat(cards.lock(new CardToken("card-1")))
-                .contains(new Card(new CardToken("card-1"), account, false, LAST_DAY));
+                .contains(new Card(new CardToken("card-1"), account, false, LAST_DAY, null));
+
+        PublicKey key = KeyPairGenerator.getInstance("Ed25519").generateKeyPair().getPublic();
+        jdbc.sql("UPDATE card SET public_key = ?").param(Base64.getEncoder().encodeToString(key.getEncoded())).update();
+        assertThat(cards.lock(new CardToken("card-1"))).get().extracting(Card::key).isEqualTo(new CardKey(key));
         assertThat(cards.lock(new CardToken("card-2"))).isEmpty();
     }
 

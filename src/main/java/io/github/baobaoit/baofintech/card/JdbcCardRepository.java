@@ -18,10 +18,11 @@ class JdbcCardRepository implements CardRepository {
 
     @Override
     public Optional<Card> lock(CardToken token) {
-        return jdbc.sql("SELECT account_id, locked, last_day FROM card WHERE token = ? FOR NO KEY UPDATE")
+        return jdbc.sql("SELECT account_id, locked, last_day, public_key FROM card WHERE token = ? FOR NO KEY UPDATE")
                 .param(token.value())
                 .query((row, number) -> new Card(token, row.getLong("account_id"), row.getBoolean("locked"),
-                        row.getObject("last_day", LocalDate.class)))
+                        row.getObject("last_day", LocalDate.class),
+                        Optional.ofNullable(row.getString("public_key")).map(CardKey::parse).orElse(null)))
                 .optional();
     }
 
