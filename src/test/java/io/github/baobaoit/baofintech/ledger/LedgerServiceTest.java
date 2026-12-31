@@ -435,6 +435,24 @@ class LedgerServiceTest {
     }
 
     @Test
+    void keepsTheHoldOpenWhenACollectionFailsHalfway() {
+        deposit("B1", 100_000);
+        HoldId hold = heldFor("H1", 80_000);
+        jdbc.sql("ALTER TABLE ledger_line ADD CONSTRAINT test_no_merchant CHECK (account_id <> %d)"
+                .formatted(merchant.value())).update();
+        try {
+            assertThatExceptionOfType(DataIntegrityViolationException.class)
+                    .isThrownBy(() -> collect("C1", hold, 60_000)).withMessageContaining("test_no_merchant");
+        } finally {
+            jdbc.sql("ALTER TABLE ledger_line DROP CONSTRAINT test_no_merchant").update();
+        }
+
+        assertThat(ledger.balanceOf(customer)).isEqualTo(100_000);
+        assertThat(pay("A1", 20_001)).isEqualTo(new TransactionResult.Refused());
+        assertThat(collect("C1", hold, 60_000)).isInstanceOf(TransactionResult.Accepted.class);
+    }
+
+    @Test
     void reversalGivesTheMoneyBackOnce() {
         deposit("B1", 500_000);
         long wrongPayment = ((TransactionResult.Accepted) pay("A1", 500_000)).transactionId();

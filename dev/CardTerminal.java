@@ -30,8 +30,12 @@ public class CardTerminal {
             createKey();
         } else if (args.length == 3 && args[0].equals("pay")) {
             pay(args[1], Long.parseLong(args[2]));
+        } else if (args.length == 4 && args[0].equals("collect")) {
+            send("/card-collections", """
+                    {"merchantId": 3, "code": "%s", "holdId": %d, "amount": %d}
+                    """.formatted(args[1], Long.parseLong(args[2]), Long.parseLong(args[3])));
         } else {
-            System.out.println("Use: new-key, or: pay <code> <amount>");
+            System.out.println("Use: new-key, or: pay <code> <amount>, or: collect <code> <holdId> <amount>");
         }
     }
 
@@ -53,7 +57,11 @@ public class CardTerminal {
                 {"terminalId": "terminal-1", "code": "%s", "cardToken": "card-1", "merchantId": 3, "amount": %d,
                  "signedAt": %d, "signature": "%s"}
                 """.formatted(code, amount, signedAt, signature);
-        HttpRequest request = HttpRequest.newBuilder(URI.create(BANK + "/card-payments"))
+        send("/card-payments", json);
+    }
+
+    private static void send(String path, String json) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(BANK + path))
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(json)).build();
         HttpResponse<String> answer = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
         System.out.println(json + answer.statusCode() + " " + answer.body());
