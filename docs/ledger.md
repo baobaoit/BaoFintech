@@ -84,9 +84,6 @@ checking for it.
 
 ## Holds
 
-Nothing ends a hold yet, so a merchant can still collect late. The slices are in
-[card.md](card.md#slices).
-
 A hold promises part of a customer's money to one merchant. No money has moved,
 so it is a row in its own table and not a debit or credit line.
 
@@ -99,7 +96,8 @@ so it is a row in its own table and not a debit or credit line.
   is above the hold, or the hold was already collected. Another merchant gets the
   same answer as for an unknown hold.
 - Within its time, a hold always covers the merchant. After that, the merchant is
-  paid only if the available balance is enough.
+  paid only if the available balance is enough for the whole amount. A merchant
+  that wants less has to ask again with a new code.
 - Holds and collections are processed once per code, like every other request.
   They share the table of processed codes, so that one code cannot hold money and
   also move it.
@@ -419,8 +417,29 @@ each, after one round to warm up. Before and after took turns to go first:
   takes longer than the read itself. It decides this from a random sample of the
   table, so nobody can tell in advance.
 
-This grows with every hold a customer ever had. Once ended holds are left out too,
-only those of the last 7 days need a lookup. Measure again then.
+This grows with every hold a customer ever had, so the next step measures again.
+
+### Leaving out ended holds
+
+Adding up the holds now skips those that have ended, before it looks for their
+collections. Hypotheses, written before measuring:
+
+- With 10 holds that have not ended, a payment takes at most 0.1 ms more.
+- With 1,000 holds, of which 20 have not ended, a payment takes at most 0.5 ms more
+  than with 10 holds, and PostgreSQL never starts a second process.
+
+Three runs, each with new data, measured like the step before. The machine was
+slower this time, so compare only the numbers in this table:
+
+| Payment by a customer with | Before | After | Hypothesis |
+|---|---|---|---|
+| 10 holds, none ended | 2.9, 3.2, 2.8 ms | 2.7, 3.1, 2.9 ms | Holds: no slowdown to see |
+| 1,000 holds, 980 ended | 9.6, 4.4, 3.8 ms | 3.1, 3.0, 3.1 ms | Holds: at most 0.4 ms more than with 10 |
+
+PostgreSQL still reads all 1,000 holds of the customer, in about 0.1 ms, but looks
+for the collections of only 20. It started no second process in these runs. It
+could again for a customer with several thousand holds, because it cannot tell how
+many have ended and guesses a third.
 
 ## Slices
 

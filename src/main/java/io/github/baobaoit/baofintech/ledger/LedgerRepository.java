@@ -35,8 +35,9 @@ interface LedgerRepository {
     long balanceOf(Account account);
 
     /**
-     * Adds up the money of the account that is promised to merchants. Lock the account first, or a new
-     * hold can be saved right after this returns.
+     * Adds up the money of the account that is still promised to merchants, without holds that
+     * were collected or have ended. Lock the account first, or a new hold can be saved right after
+     * this returns.
      *
      * @param account an account that exists
      * @return whole VND, zero when nothing is held
@@ -77,6 +78,14 @@ interface LedgerRepository {
      * @throws IllegalArgumentException if the hold does not exist
      */
     Hold findHold(HoldId id);
+
+    /**
+     * Tells whether the time of the hold is over, by the clock of the database.
+     *
+     * @param holdId a hold that exists
+     * @return true when the hold no longer keeps its money for the merchant
+     */
+    boolean hasEnded(long holdId);
 
     /**
      * Tells whether the money of the hold was collected. Lock the customer's account first, or it can

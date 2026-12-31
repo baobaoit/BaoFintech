@@ -55,7 +55,7 @@ class JdbcLedgerRepository implements LedgerRepository {
     public long heldOf(Account account) {
         return jdbc.sql("""
                         SELECT coalesce(sum(amount), 0) FROM hold
-                        WHERE customer_id = ?
+                        WHERE customer_id = ? AND expires_at > clock_timestamp()
                           AND NOT EXISTS (SELECT FROM ledger_transaction WHERE collected_hold_id = hold.id)
                         """)
                 .param(account.id().value()).query(Long.class).single();
@@ -118,6 +118,12 @@ class JdbcLedgerRepository implements LedgerRepository {
                         findAccount(new AccountId(row.getLong("customer_id"))),
                         findAccount(new AccountId(row.getLong("merchant_id"))), new Amount(row.getLong("amount"))))
                 .optional().orElseThrow(id::unknown);
+    }
+
+    @Override
+    public boolean hasEnded(long holdId) {
+        return jdbc.sql("SELECT expires_at <= clock_timestamp() FROM hold WHERE id = ?")
+                .param(holdId).query(Boolean.class).single();
     }
 
     @Override

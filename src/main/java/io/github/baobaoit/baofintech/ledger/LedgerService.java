@@ -125,16 +125,18 @@ public class LedgerService {
 
     /**
      * Moves held money to the merchant and closes the hold. What is not collected becomes available to
-     * the customer again.
+     * the customer again. After the hold has ended, the merchant is paid only if the whole amount is
+     * still available.
      *
-     * <p>Sending the same code again returns the first result and moves no money. Collections of one
+     * <p>Sending the same code again returns the first result, even a refusal, and moves no money. Collections of one
      * hold wait for each other, so only one of them moves the money.
      *
      * @param request the code, reason and creator
      * @param holdId the hold to collect
      * @param merchantId the merchant that asks, who must be the one the money is promised to
      * @param amount how much moves, at most the held amount
-     * @return accepted with the id of the new transaction; never refused, because the money is held
+     * @return accepted with the id of the new transaction, or refused when the hold has ended and too little
+     *     is available
      * @throws IllegalArgumentException if this merchant has no such hold, it holds less than the amount or
      *     was already collected, or the code was already used for a different request
      * @throws IllegalStateException if the caller's database transaction does not use READ COMMITTED
@@ -162,8 +164,9 @@ public class LedgerService {
         if (asked.collectedHoldId() != null && repository.isCollected(asked.collectedHoldId())) {
             throw new IllegalArgumentException("hold " + asked.collectedHoldId() + " was already collected");
         }
-        // The available balance leaves out held money, but that is what a collection spends.
-        boolean covered = asked.collectedHoldId() != null || fundsOf(asked.debit()).cover(asked.amount());
+        // The available balance leaves out held money, but that is what a collection in time spends.
+        boolean held = asked.collectedHoldId() != null && !repository.hasEnded(asked.collectedHoldId());
+        boolean covered = held || fundsOf(asked.debit()).cover(asked.amount());
         return saveCode(code, ProcessedCode.of(asked, covered ? repository.save(asked) : null));
     }
 
