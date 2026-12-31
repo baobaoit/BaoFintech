@@ -575,7 +575,7 @@ class LedgerServiceTest {
     }
 
     private void endHolds() {
-        jdbc.sql("UPDATE hold SET created_at = created_at - interval '7 days', expires_at = clock_timestamp()").update();
+        jdbc.sql("UPDATE hold SET created_at = now() - interval '7 days', expires_at = now()").update();
     }
 
     private HoldId heldFor(String code, long amount) {

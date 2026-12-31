@@ -36,8 +36,8 @@ interface LedgerRepository {
 
     /**
      * Adds up the money of the account that is still promised to merchants, without holds that
-     * were collected or have ended. Lock the account first, or a new
-     * hold can be saved right after this returns.
+     * were collected or have ended. Lock the account first, or a new hold can be saved right after
+     * this returns.
      *
      * @param account an account that exists
      * @return whole VND, zero when nothing is held

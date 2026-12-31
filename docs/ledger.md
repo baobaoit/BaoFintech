@@ -428,6 +428,19 @@ collections. Hypotheses, written before measuring:
 - With 1,000 holds, of which 20 have not ended, a payment takes at most 0.5 ms more
   than with 10 holds, and PostgreSQL never starts a second process.
 
+Three runs, each with new data, measured like the step before. The machine was
+slower this time, so compare only the numbers in this table:
+
+| Payment by a customer with | Before | After | Hypothesis |
+|---|---|---|---|
+| 10 holds, none ended | 2.9, 3.2, 2.8 ms | 2.7, 3.1, 2.9 ms | Holds: no slowdown to see |
+| 1,000 holds, 980 ended | 9.6, 4.4, 3.8 ms | 3.1, 3.0, 3.1 ms | Holds: at most 0.4 ms more than with 10 |
+
+PostgreSQL still reads all 1,000 holds of the customer, in about 0.1 ms, but looks
+for the collections of only 20. It started no second process in these runs. It
+could again for a customer with several thousand holds, because it cannot tell how
+many have ended and guesses a third.
+
 ## Slices
 
 | # | Slice | Proof | Status |
