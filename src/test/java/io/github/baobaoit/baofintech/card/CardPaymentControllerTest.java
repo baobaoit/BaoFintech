@@ -122,6 +122,17 @@ class CardPaymentControllerTest {
                 .extractingPath("$.detail").asString().contains(reason);
     }
 
+    // Final like a refused payment, so the merchant must not treat it as an error and send it again.
+    @Test
+    void answersALateCollectionWithARefusalWhenTheMoneyIsGone() {
+        String late = collection(holdMoney(), 80_000);
+        jdbc.sql("UPDATE hold SET created_at = now() - interval '7 days', expires_at = now()").update();
+        send(signed("A2", accounts.merchant(), 50_000));
+
+        assertThat(send("/card-collections", late)).hasStatusOk().bodyJson()
+                .isStrictlyEqualTo("{\"status\": \"REFUSED\", \"reason\": \"NOT_ENOUGH_MONEY\"}");
+    }
+
     @Test
     void reportsACodeThatWasUsedForAnotherCollection() {
         long hold = holdMoney();
@@ -142,12 +153,16 @@ class CardPaymentControllerTest {
     }
 
     private String signed(long merchant, long amount) {
-        CardPayment payment = new CardPayment("terminal-1", "A1", new CardToken("card-1"), merchant, amount);
+        return signed("A1", merchant, amount);
+    }
+
+    private String signed(String code, long merchant, long amount) {
+        CardPayment payment = new CardPayment("terminal-1", code, new CardToken("card-1"), merchant, amount);
         CardSignature signature = card.sign(payment);
         return """
-                {"terminalId": "terminal-1", "code": "A1", "cardToken": "card-1", "merchantId": %d, "amount": %d,
+                {"terminalId": "terminal-1", "code": "%s", "cardToken": "card-1", "merchantId": %d, "amount": %d,
                  "signedAt": %d, "signature": "%s"}
-                """.formatted(merchant, amount, signature.signedAt(), signature.value());
+                """.formatted(code, merchant, amount, signature.signedAt(), signature.value());
     }
 
     private MvcTestResult send(String json) {
