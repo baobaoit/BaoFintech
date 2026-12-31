@@ -3,12 +3,7 @@ package io.github.baobaoit.baofintech.card;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
-import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.Signature;
-import java.util.Base64;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -19,11 +14,11 @@ class CardKeyTest {
 
     private static final String SIGNED_TEXT = "terminal-1\nA1\ncard-1\n3\n80000\n1798596000";
 
-    KeyPair card;
+    TestCard card;
 
     @BeforeEach
-    void createKeys() throws GeneralSecurityException {
-        card = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+    void createCard() throws GeneralSecurityException {
+        card = TestCard.create();
     }
 
     @ParameterizedTest
@@ -37,16 +32,16 @@ class CardKeyTest {
         "terminal-1, A1, card-1, 3, 80000, 1798596001, false"
     })
     void acceptsOnlyThePaymentThatTheCardSigned(String terminal, String code, CardToken token, long merchant,
-            long amount, long signedAt, boolean accepted) throws GeneralSecurityException {
+            long amount, long signedAt, boolean accepted) {
         CardPayment payment = new CardPayment(terminal, code, token, merchant, amount);
 
-        assertThat(bankKey().signed(payment, new CardSignature(signedAt, sign(SIGNED_TEXT)))).isEqualTo(accepted);
+        assertThat(bankKey().signed(payment, new CardSignature(signedAt, card.sign(SIGNED_TEXT)))).isEqualTo(accepted);
     }
 
     @Test
     void refusesTheSignatureOfAnotherCard() throws GeneralSecurityException {
-        String signature = sign(SIGNED_TEXT);
-        createKeys();
+        String signature = card.sign(SIGNED_TEXT);
+        createCard();
 
         assertThat(bankKey().signed(payment(), new CardSignature(1798596000, signature))).isFalse();
     }
@@ -68,13 +63,6 @@ class CardKeyTest {
     }
 
     private CardKey bankKey() {
-        return CardKey.parse(Base64.getEncoder().encodeToString(card.getPublic().getEncoded()));
-    }
-
-    private String sign(String text) throws GeneralSecurityException {
-        Signature signer = Signature.getInstance("Ed25519");
-        signer.initSign(card.getPrivate());
-        signer.update(text.getBytes(StandardCharsets.UTF_8));
-        return Base64.getEncoder().encodeToString(signer.sign());
+        return CardKey.parse(card.publicKey());
     }
 }

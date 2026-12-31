@@ -21,4 +21,8 @@ record Card(CardToken token, long accountId, boolean locked, LocalDate lastDay, 
     boolean isUsableAt(Instant now) {
         return !locked && !LocalDate.ofInstant(now, BANK_ZONE).isAfter(lastDay);
     }
+
+    boolean signed(CardPayment payment, CardSignature signature) {
+        return key != null && key.signed(payment, signature);
+    }
 }

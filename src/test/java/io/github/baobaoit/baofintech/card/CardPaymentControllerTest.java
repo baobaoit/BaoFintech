@@ -60,11 +60,11 @@ class CardPaymentControllerTest {
 
     @ParameterizedTest
     @CsvSource(quoteCharacter = '`', value = {
-        "80000         , -1            , amount must be greater than zero: -1",
-        "80000         , 80000.5       , Failed to read request",
-        "`, \"amount\": 80000`, ``     , Failed to read request",
-        "`\"code\": \"A1\",`, ``       , code is required",
-        "card-1        , card-2        , card is unknown",
+        "\"amount\": 80000 , \"amount\": -1     , amount must be greater than zero: -1",
+        "\"amount\": 80000 , \"amount\": 80000.5, Failed to read request",
+        "\"amount\"       , \"none\"          , Failed to read request",
+        "\"code\"         , \"none\"          , code is required",
+        "card-1           , card-2            , card is unknown",
         "`\"merchantId\": `, `\"merchantId\": -`, does not exist"
     })
     void explainsWhatIsWrongWithARequest(String part, String replacement, String reason) {
