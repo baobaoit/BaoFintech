@@ -113,7 +113,8 @@ public class LedgerService {
     public HoldResult hold(RequestInfo request, AccountId customerId, AccountId merchantId, Amount amount) {
         TransactionCode code = request.code();
         Account customer = repository.lockAccount(customerId);
-        Hold asked = new Hold(request, customer, repository.findAccount(merchantId), amount);
+        Hold asked = new Hold(
+                request.reason(), request.creator(), customer, repository.findAccount(merchantId), amount);
         ProcessedCode processed = repository.findCode(code).orElseGet(() -> saveCode(
                 code, ProcessedCode.of(asked, fundsOf(customer).cover(amount) ? repository.save(asked) : null)));
         if (!processed.isFor(asked)) {

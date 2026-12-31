@@ -42,7 +42,7 @@ class LedgerTransactionTest {
         LedgerTransaction reversal = LedgerTransaction.reversal(request, 5, payment);
 
         assertThat(reversal).isEqualTo(new LedgerTransaction(
-                LedgerTransaction.Type.REVERSAL, mistake, manager, MERCHANT, CUSTOMER, AMOUNT, 5L));
+                LedgerTransaction.Type.REVERSAL, mistake, manager, MERCHANT, CUSTOMER, AMOUNT, 5L, null));
     }
 
     @Test
@@ -69,12 +69,47 @@ class LedgerTransactionTest {
     void onlyAReversalNamesTheTransactionItReverses() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new LedgerTransaction(
-                        LedgerTransaction.Type.REVERSAL, REASON, CREATOR, MERCHANT, CUSTOMER, AMOUNT, null))
+                        LedgerTransaction.Type.REVERSAL, REASON, CREATOR, MERCHANT, CUSTOMER, AMOUNT, null, null))
                 .withMessage("REVERSAL cannot have reversed transaction null");
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new LedgerTransaction(
-                        LedgerTransaction.Type.PAYMENT, REASON, CREATOR, CUSTOMER, MERCHANT, AMOUNT, 5L))
+                        LedgerTransaction.Type.PAYMENT, REASON, CREATOR, CUSTOMER, MERCHANT, AMOUNT, 5L, null))
                 .withMessage("PAYMENT cannot have reversed transaction 5");
+    }
+
+    @Test
+    void collectionMovesPartOfAHoldToItsMerchant() {
+        LedgerTransaction collection = collect(MERCHANT.id(), 60_000);
+
+        assertThat(collection).isEqualTo(new LedgerTransaction(LedgerTransaction.Type.COLLECTION,
+                REASON, CREATOR, CUSTOMER, MERCHANT, new Amount(60_000), null, 5L));
+    }
+
+    @Test
+    void refusesToCollectMoreThanTheHold() {
+        assertThat(collect(MERCHANT.id(), 100_000).amount()).isEqualTo(AMOUNT);
+        assertThatIllegalArgumentException().isThrownBy(() -> collect(MERCHANT.id(), 100_001))
+                .withMessage("cannot collect 100001 from a hold of 100000");
+    }
+
+    // The same answer as for an unknown hold, so that nobody can find out what others hold.
+    @Test
+    void hidesAHoldFromAnotherMerchant() {
+        assertThatIllegalArgumentException().isThrownBy(() -> collect(new AccountId(9), 60_000))
+                .withMessage("hold does not exist: 5");
+    }
+
+    @Test
+    void onlyACollectionNamesTheHoldItCollects() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new LedgerTransaction(
+                        LedgerTransaction.Type.PAYMENT, REASON, CREATOR, CUSTOMER, MERCHANT, AMOUNT, null, 5L))
+                .withMessage("PAYMENT cannot have collected hold 5");
+    }
+
+    private static LedgerTransaction collect(AccountId merchant, long amount) {
+        Hold hold = new Hold(REASON, CREATOR, CUSTOMER, MERCHANT, AMOUNT);
+        return LedgerTransaction.collection(REQUEST, new HoldId(5), hold, merchant, new Amount(amount));
     }
 
     @Test
