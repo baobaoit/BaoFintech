@@ -42,7 +42,7 @@ public class LedgerService {
         // No account is locked here. Saving the code first makes a repeat wait before it moves any money.
         if (!repository.saveCode(code, ProcessedCode.of(deposit, null))) {
             return repository.findCode(code).filter(first -> first.isFor(deposit))
-                    .orElseThrow(() -> alreadyUsed(code)).transactionId();
+                    .orElseThrow(() -> new CodeAlreadyUsedException(code)).transactionId();
         }
         long transactionId = repository.save(deposit);
         repository.completeCode(code, transactionId);
@@ -118,7 +118,7 @@ public class LedgerService {
         ProcessedCode processed = repository.findCode(code).orElseGet(() -> saveCode(
                 code, ProcessedCode.of(asked, fundsOf(customer).cover(amount) ? repository.save(asked) : null)));
         if (!processed.isFor(asked)) {
-            throw alreadyUsed(code);
+            throw new CodeAlreadyUsedException(code);
         }
         return processed.holdResult();
     }
@@ -150,7 +150,7 @@ public class LedgerService {
     private TransactionResult processOnce(TransactionCode code, LedgerTransaction asked) {
         ProcessedCode processed = repository.findCode(code).orElseGet(() -> process(code, asked));
         if (!processed.isFor(asked)) {
-            throw alreadyUsed(code);
+            throw new CodeAlreadyUsedException(code);
         }
         return processed.result();
     }
@@ -174,14 +174,9 @@ public class LedgerService {
     private ProcessedCode saveCode(TransactionCode code, ProcessedCode processed) {
         // A repeat waits for the lock of the account, so only a different request finds the code taken.
         if (!repository.saveCode(code, processed)) {
-            throw alreadyUsed(code);
+            throw new CodeAlreadyUsedException(code);
         }
         return processed;
-    }
-
-    private static IllegalArgumentException alreadyUsed(TransactionCode code) {
-        return new IllegalArgumentException("code %s of %s was already used for a different request"
-                .formatted(code.value(), code.senderId()));
     }
 
     /**

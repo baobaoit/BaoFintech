@@ -54,9 +54,13 @@ saved.
 
 ### Collect the money
 
-1. The merchant sends a transaction code, the hold and the amount.
+1. The merchant sends its account, a transaction code, the hold and the amount.
 2. `ledger` moves the money and closes the hold together. See
    [ledger.md](ledger.md#holds).
+
+The merchant is paid even if the card was locked after the payment. The bank had
+accepted it, and the merchant may have handed over the goods. Locking a card stops
+new payments only.
 
 ## API
 
@@ -75,6 +79,16 @@ saved.
 | 5xx, or no answer | The bank failed, and the terminal cannot know if the money is held | Sends the same request again |
 
 A refusal is 200, because the bank understood the request and decided.
+
+`POST /card-collections`:
+
+```json
+{"merchantId": 3, "code": "C1", "holdId": 1, "amount": 60000}
+```
+
+The statuses mean the same. 200 has a `transactionId`, and there is no refusal yet.
+400 is also the answer when the hold is already collected, is for another merchant
+or holds less than the amount.
 
 ## Decisions
 
@@ -118,7 +132,8 @@ calling `LedgerService`.
   Nothing issues cards yet, so they are added to the database by hand.
 - Tests create their keys when they run. No private key is committed.
 - Terminals and merchants do not prove who they are yet, so the API must run only
-  on a developer's machine.
+  on a developer's machine. Whoever knows a hold and its merchant could collect
+  1 VND, which closes the hold and makes the merchant lose the rest.
 - No PIN, no spending limits, and a merchant cannot cancel a hold.
 
 ## Slices
@@ -128,5 +143,5 @@ calling `LedgerService`.
 | 1 | Hold money in the ledger | With 80,000 of 100,000 held, another hold or a payment of 50,000 is refused, also when both arrive at once | Done |
 | 2 | API to pay by card, with the token only | On a real Tomcat 11, `curl` gets an accepted and a refused payment; a locked card is refused. See the [README](../README.md) | Done |
 | 3 | The card signs each payment | A copied token can no longer pay, and a changed amount is rejected | Done |
-| 4 | Collect the money, with its API | 60,000 of 80,000 held leaves the customer 40,000; a failure in between changes nothing | Planned |
+| 4 | Collect the money, with its API | 60,000 of 80,000 held leaves the customer 40,000; a failure in between changes nothing | In progress |
 | 5 | End of a hold | After 7 days the money is available again; collecting late works only when enough is available | Planned |

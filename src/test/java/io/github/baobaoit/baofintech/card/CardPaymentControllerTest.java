@@ -92,6 +92,55 @@ class CardPaymentControllerTest {
                 .extractingPath("$.detail").isEqualTo("code A1 of terminal-1 was already used for a different payment");
     }
 
+    @Test
+    void collectsAHoldOnceEvenWhenTheCardWasLockedAfterThePayment() {
+        String request = collection(holdMoney(), 60_000);
+        jdbc.sql("UPDATE card SET locked = true").update();
+
+        MvcTestResult first = send("/card-collections", request);
+        MvcTestResult again = send("/card-collections", request);
+
+        long id = jdbc.sql("SELECT id FROM ledger_transaction WHERE type = 'COLLECTION'").query(Long.class).single();
+        assertThat(first).hasStatusOk().bodyJson()
+                .isStrictlyEqualTo("{\"status\": \"ACCEPTED\", \"transactionId\": %d}".formatted(id));
+        assertThat(again).hasStatusOk().bodyJson().isStrictlyEqualTo("{\"status\": \"ACCEPTED\", \"transactionId\": %d}"
+                .formatted(id));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "\"amount\": 60000, \"amount\": 80001, cannot collect 80001 from a hold of 80000",
+        "\"amount\": 60000, \"amount\": 0    , amount must be greater than zero",
+        "'\"merchantId\": ', '\"merchantId\": 9', hold does not exist",
+        "\"holdId\"      , \"none\"          , Failed to read request",
+        "\"code\"        , \"none\"          , code is required"
+    })
+    void explainsWhatIsWrongWithACollection(String part, String replacement, String reason) {
+        String request = collection(holdMoney(), 60_000).replace(part, replacement);
+
+        assertThat(send("/card-collections", request)).hasStatus(HttpStatus.BAD_REQUEST).bodyJson()
+                .extractingPath("$.detail").asString().contains(reason);
+    }
+
+    @Test
+    void reportsACodeThatWasUsedForAnotherCollection() {
+        long hold = holdMoney();
+        send("/card-collections", collection(hold, 60_000));
+
+        assertThat(send("/card-collections", collection(hold, 50_000))).hasStatus(HttpStatus.CONFLICT).bodyJson()
+                .extractingPath("$.detail").asString().endsWith("was already used for a different collection");
+    }
+
+    private long holdMoney() {
+        send(signed(accounts.merchant(), 80_000));
+        return jdbc.sql("SELECT id FROM hold").query(Long.class).single();
+    }
+
+    private String collection(long hold, long amount) {
+        return "{\"merchantId\": %d, \"code\": \"C1\", \"holdId\": %d, \"amount\": %d}"
+                .formatted(accounts.merchant(), hold, amount);
+    }
+
     private String signed(long merchant, long amount) {
         CardPayment payment = new CardPayment("terminal-1", "A1", new CardToken("card-1"), merchant, amount);
         CardSignature signature = card.sign(payment);
@@ -102,6 +151,10 @@ class CardPaymentControllerTest {
     }
 
     private MvcTestResult send(String json) {
-        return api.post().uri("/card-payments").contentType(MediaType.APPLICATION_JSON).content(json).exchange();
+        return send("/card-payments", json);
+    }
+
+    private MvcTestResult send(String path, String json) {
+        return api.post().uri(path).contentType(MediaType.APPLICATION_JSON).content(json).exchange();
     }
 }
