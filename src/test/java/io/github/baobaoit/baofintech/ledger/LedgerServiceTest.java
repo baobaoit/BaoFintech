@@ -229,6 +229,33 @@ class LedgerServiceTest {
     }
 
     @Test
+    void freesHeldMoneyWhenTheHoldEnds() {
+        deposit("B1", 100_000);
+        hold("H1", 80_000);
+        endHolds();
+        hold("H2", 30_000);
+
+        assertThat(pay("A1", 70_001)).isEqualTo(new TransactionResult.Refused());
+        assertThat(pay("A2", 70_000)).isInstanceOf(TransactionResult.Accepted.class);
+    }
+
+    @Test
+    void paysALateMerchantInFullOnlyWhenEnoughIsAvailable() {
+        deposit("B1", 100_000);
+        HoldId hold = heldFor("H1", 80_000);
+        endHolds();
+        hold("H2", 50_000);
+
+        assertThat(collect("C1", hold, 80_000)).isEqualTo(new TransactionResult.Refused());
+        assertThat(ledger.balanceOf(merchant)).isZero();
+
+        deposit("B2", 30_000);
+        assertThat(collect("C1", hold, 80_000)).isEqualTo(new TransactionResult.Refused());
+        assertThat(collect("C2", hold, 80_000)).isInstanceOf(TransactionResult.Accepted.class);
+        assertThat(ledger.balanceOf(customer)).isEqualTo(50_000);
+    }
+
+    @Test
     void acceptsOnlyOneOfAHoldAndAPaymentAtTheSameTime() {
         deposit("B1", 100_000);
 
@@ -545,6 +572,10 @@ class LedgerServiceTest {
 
     private HoldResult hold(String code, AccountId payer, long amount) {
         return ledger.hold(request("terminal-1", code), payer, merchant, new Amount(amount));
+    }
+
+    private void endHolds() {
+        jdbc.sql("UPDATE hold SET created_at = created_at - interval '7 days', expires_at = clock_timestamp()").update();
     }
 
     private HoldId heldFor(String code, long amount) {
