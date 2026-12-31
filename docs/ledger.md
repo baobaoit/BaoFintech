@@ -116,6 +116,13 @@ so it is a row in its own table and not a debit or credit line.
 A hold ends by its time, compared on each read. A nightly job that closes holds
 was rejected: when it fails, customers cannot use their money.
 
+### Collected holds: closed by the transaction that collects them
+
+| Option | Why it was or was not chosen |
+|---|---|
+| The transaction names its hold | Chosen: the row that moves the money also closes the hold, and a unique constraint allows that only once. A reversal names its transaction in the same way |
+| The hold gets a status | Rejected: two rows would always have to agree. It would save 0.2 ms for each payment |
+
 ### Model: business rules live in domain objects
 
 | Class | Responsibility |
@@ -386,6 +393,33 @@ Compare only the numbers in this table:
 The query plan shows that PostgreSQL reads all 1 million holds without the index,
 with three processes for one read. With it, it reads 10. The index takes 11 MB
 next to a table of 96 MB, and a new hold is not measurably slower to write.
+
+### Leaving out collected holds
+
+A collected hold must no longer count, so adding up the holds now looks for the
+transaction that collected each one. In the benchmark all 1 million holds are
+collected. Hypotheses, written before measuring:
+
+- With 10 holds, a payment takes at most 0.2 ms more. The unique constraint has an
+  index, so PostgreSQL looks up each hold there and does not read the table.
+- With 1,000 holds, a payment takes 1 to 3 ms more, because there are 100 times as
+  many lookups.
+
+Two runs, each with new data. A number is the median of 5 rounds with 51 payments
+each, after one round to warm up. Before and after took turns to go first:
+
+| Payment by a customer with | Before | After | Hypothesis |
+|---|---|---|---|
+| 10 holds | 1.7, 1.8 ms | 1.9, 2.0 ms | Holds: 0.2 ms slower |
+| 1,000 holds | 1.8, 1.8 ms | 2.7, 6.3 ms | Does not hold: 0.9 ms slower, or 4.5 ms |
+
+- With 10 holds, most of the difference is planning: 0.16 ms instead of 0.03 ms.
+- With 1,000 holds, PostgreSQL started a second process in one of the runs, which
+  takes longer than the read itself. It decides this from a random sample of the
+  table, so nobody can tell in advance.
+
+This grows with every hold a customer ever had. Once ended holds are left out too,
+only those of the last 7 days need a lookup. Measure again then.
 
 ## Slices
 
