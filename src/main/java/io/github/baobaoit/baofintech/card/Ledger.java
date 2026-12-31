@@ -13,4 +13,16 @@ interface Ledger {
      *     ledger already used the code for a different request
      */
     CardPaymentResult hold(CardPayment payment, long accountId);
+
+    /**
+     * Moves held money to the merchant and closes the hold. Asking again with the same code moves no
+     * more money and returns the same id.
+     *
+     * @param collection the merchant, its code, the hold and the amount
+     * @return the id of the transaction that moved the money
+     * @throws CodeAlreadyUsedException if the merchant used the code for a different collection
+     * @throws IllegalArgumentException if this merchant has no such hold, or the hold is already collected
+     *     or for less money
+     */
+    long collect(CardCollection collection);
 }

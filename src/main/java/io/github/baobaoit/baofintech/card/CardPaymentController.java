@@ -11,16 +11,18 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Translates between JSON and {@link CardService}. The JSON has its own records, so that renaming a
+ * Translates between JSON and the {@code card} function. The JSON has its own records, so that renaming a
  * field inside does not change what terminals send and receive.
  */
 @RestController
 class CardPaymentController {
 
     private final CardService cards;
+    private final Ledger ledger;
 
-    CardPaymentController(CardService cards) {
+    CardPaymentController(CardService cards, Ledger ledger) {
         this.cards = cards;
+        this.ledger = ledger;
     }
 
     record Request(String terminalId, String code, String cardToken, long merchantId, long amount,
@@ -40,6 +42,19 @@ class CardPaymentController {
             case Accepted accepted -> new Response("ACCEPTED", accepted.holdId(), null);
             case Refused refused -> new Response("REFUSED", null, refused.reason());
         };
+    }
+
+    record CollectionRequest(long merchantId, String code, long holdId, long amount) {
+    }
+
+    record CollectionResponse(String status, long transactionId) {
+    }
+
+    // Goes past CardService: the bank promised this money, so a card that was locked since does not matter.
+    @PostMapping("/card-collections")
+    CollectionResponse collect(@RequestBody CollectionRequest request) {
+        return new CollectionResponse("ACCEPTED", ledger.collect(new CardCollection(
+                request.merchantId(), request.code(), request.holdId(), request.amount())));
     }
 
     @ExceptionHandler

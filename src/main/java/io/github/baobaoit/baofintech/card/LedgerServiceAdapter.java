@@ -3,11 +3,13 @@ package io.github.baobaoit.baofintech.card;
 import io.github.baobaoit.baofintech.ledger.AccountId;
 import io.github.baobaoit.baofintech.ledger.Amount;
 import io.github.baobaoit.baofintech.ledger.Creator;
+import io.github.baobaoit.baofintech.ledger.HoldId;
 import io.github.baobaoit.baofintech.ledger.HoldResult;
 import io.github.baobaoit.baofintech.ledger.LedgerService;
 import io.github.baobaoit.baofintech.ledger.Reason;
 import io.github.baobaoit.baofintech.ledger.RequestInfo;
 import io.github.baobaoit.baofintech.ledger.TransactionCode;
+import io.github.baobaoit.baofintech.ledger.TransactionResult;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -30,5 +32,22 @@ class LedgerServiceAdapter implements Ledger {
             case HoldResult.Refused refused ->
                     new CardPaymentResult.Refused(CardPaymentResult.Refused.Reason.NOT_ENOUGH_MONEY);
         };
+    }
+
+    @Override
+    public long collect(CardCollection collection) {
+        // No terminal can have a colon in its id, so a merchant never shares its codes with one.
+        String sender = "merchant:" + collection.merchantId();
+        RequestInfo request = new RequestInfo(new TransactionCode(sender, collection.code()),
+                new Reason("Card payment"), new Creator(sender));
+        try {
+            return switch (ledger.collect(request, new HoldId(collection.holdId()),
+                    new AccountId(collection.merchantId()), new Amount(collection.amount()))) {
+                case TransactionResult.Accepted accepted -> accepted.transactionId();
+                case TransactionResult.Refused refused -> throw new IllegalStateException("held money was refused");
+            };
+        } catch (io.github.baobaoit.baofintech.ledger.CodeAlreadyUsedException used) {
+            throw new CodeAlreadyUsedException(collection);
+        }
     }
 }
