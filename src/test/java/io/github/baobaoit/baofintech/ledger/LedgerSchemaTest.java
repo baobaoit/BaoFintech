@@ -179,6 +179,44 @@ class LedgerSchemaTest {
         assertRefused("processed_code_hold_link", () -> insertCode("DEPOSIT", deposit, hold));
     }
 
+    @Test
+    void refusesASecondCollectionOfTheSameHold() {
+        long hold = insertHold(customer, merchant, 80_000, "7 days");
+        insertCollection("COLLECTION", hold);
+
+        assertRefused("ledger_transaction_collected_once", () -> insertCollection("COLLECTION", hold));
+    }
+
+    @Test
+    void refusesACollectionWithoutAHold() {
+        assertRefused("ledger_transaction_collection_link", () -> insertCollection("COLLECTION", NO_HOLD));
+    }
+
+    @Test
+    void refusesAPaymentThatCollectsAHold() {
+        long hold = insertHold(customer, merchant, 80_000, "7 days");
+
+        assertRefused("ledger_transaction_collection_link", () -> insertCollection("PAYMENT", hold));
+    }
+
+    @Test
+    void refusesACollectionOfAnUnknownHold() {
+        assertRefused("ledger_transaction_collected_fk", () -> insertCollection("COLLECTION", UNKNOWN_ID));
+    }
+
+    @Test
+    void acceptsACollectionCodeWithItsHoldAndTransaction() {
+        long hold = insertHold(customer, merchant, 80_000, "7 days");
+        long collection = insertCollection("COLLECTION", hold);
+
+        assertThatCode(() -> insertCode("COLLECTION", collection, hold)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void refusesACollectionCodeWithoutAHold() {
+        assertRefused("processed_code_hold_link", () -> insertCode("COLLECTION", NO_TRANSACTION, NO_HOLD));
+    }
+
     private long insertAccount(String type) {
         return jdbc.sql("INSERT INTO account (type) VALUES (?) RETURNING id")
                 .param(type).query(Long.class).single();
@@ -190,6 +228,14 @@ class LedgerSchemaTest {
                         VALUES (?, 'Cash at the counter', 'teller-1', ?) RETURNING id
                         """)
                 .params(type, reversedId).query(Long.class).single();
+    }
+
+    private long insertCollection(String type, Long holdId) {
+        return jdbc.sql("""
+                        INSERT INTO ledger_transaction (type, reason, created_by, collected_hold_id)
+                        VALUES (?, 'Coffee', 'merchant-1', ?) RETURNING id
+                        """)
+                .params(type, holdId).query(Long.class).single();
     }
 
     private void insertLine(long transactionId, long accountId, String side, long amount) {

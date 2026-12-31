@@ -145,6 +145,17 @@ class LedgerServiceTest {
     }
 
     @Test
+    void freesTheWholeHoldWhenPartOfItIsCollected() {
+        deposit("B1", 100_000);
+        HoldResult.Accepted collected = (HoldResult.Accepted) hold("H1", 80_000);
+        hold("H2", 10_000);
+        collect(collected.holdId(), 60_000);
+
+        assertThat(pay("A1", 30_001)).isEqualTo(new TransactionResult.Refused());
+        assertThat(pay("A2", 30_000)).isInstanceOf(TransactionResult.Accepted.class);
+    }
+
+    @Test
     void holdsMoneyForSevenDays() {
         deposit("B1", 100_000);
         hold("H1", 80_000);
@@ -453,6 +464,20 @@ class LedgerServiceTest {
 
     private HoldResult hold(String code, AccountId payer, long amount) {
         return ledger.hold(request("terminal-1", code), payer, merchant, new Amount(amount));
+    }
+
+    // LedgerService cannot collect yet, so this writes the rows of a collection.
+    private void collect(HoldId hold, long amount) {
+        jdbc.sql("""
+                        WITH collection AS (
+                            INSERT INTO ledger_transaction (type, reason, created_by, collected_hold_id)
+                            VALUES ('COLLECTION', 'Coffee', 'merchant-1', ?) RETURNING id
+                        )
+                        INSERT INTO ledger_line (transaction_id, account_id, side, amount)
+                        VALUES ((SELECT id FROM collection), ?, 'DEBIT', ?),
+                               ((SELECT id FROM collection), ?, 'CREDIT', ?)
+                        """)
+                .params(hold.value(), customer.value(), amount, merchant.value(), amount).update();
     }
 
     private long deposit(String code, long amount) {

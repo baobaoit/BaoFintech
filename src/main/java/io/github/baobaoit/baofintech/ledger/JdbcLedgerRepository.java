@@ -53,7 +53,11 @@ class JdbcLedgerRepository implements LedgerRepository {
 
     @Override
     public long heldOf(Account account) {
-        return jdbc.sql("SELECT coalesce(sum(amount), 0) FROM hold WHERE customer_id = ?")
+        return jdbc.sql("""
+                        SELECT coalesce(sum(amount), 0) FROM hold
+                        WHERE customer_id = ?
+                          AND NOT EXISTS (SELECT FROM ledger_transaction WHERE collected_hold_id = hold.id)
+                        """)
                 .param(account.id().value()).query(Long.class).single();
     }
 
