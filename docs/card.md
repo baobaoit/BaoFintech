@@ -63,13 +63,14 @@ saved.
 `POST /card-payments`, with the amount in whole VND:
 
 ```json
-{"terminalId": "terminal-1", "code": "A1", "cardToken": "card-1", "merchantId": 3, "amount": 80000}
+{"terminalId": "terminal-1", "code": "A1", "cardToken": "card-1", "merchantId": 3, "amount": 80000,
+ "signedAt": 1798596000, "signature": "Base64 of what the card signed"}
 ```
 
 | Status | When | What the terminal does |
 |---|---|---|
 | 200 | `ACCEPTED` with a `holdId`, or `REFUSED` with a `reason` | Shows the answer. It is final |
-| 400 | Something is missing or wrong, or the card or merchant is unknown | Corrects the request |
+| 400 | Something is missing or wrong, the card or merchant is unknown, or the card did not sign this | Corrects the request |
 | 409 | The code was used for a different payment | Uses a new code |
 | 5xx, or no answer | The bank failed, and the terminal cannot know if the money is held | Sends the same request again |
 
@@ -126,6 +127,6 @@ calling `LedgerService`.
 |---|---|---|---|
 | 1 | Hold money in the ledger | With 80,000 of 100,000 held, another hold or a payment of 50,000 is refused, also when both arrive at once | Done |
 | 2 | API to pay by card, with the token only | On a real Tomcat 11, `curl` gets an accepted and a refused payment; a locked card is refused. See the [README](../README.md) | Done |
-| 3 | The card signs each payment | A copied token can no longer pay, and a changed amount is rejected | In progress |
+| 3 | The card signs each payment | A copied token can no longer pay, and a changed amount is rejected | Done |
 | 4 | Collect the money, with its API | 60,000 of 80,000 held leaves the customer 40,000; a failure in between changes nothing | Planned |
 | 5 | End of a hold | After 7 days the money is available again; collecting late works only when enough is available | Planned |

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.baobaoit.baofintech.PostgresTestConfiguration;
 import io.github.baobaoit.baofintech.ledger.LedgerService;
+import java.security.GeneralSecurityException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,23 +29,23 @@ class CardPaymentControllerTest {
     JdbcClient jdbc;
 
     MockMvcTester api;
-    String payment;
+    TestAccounts accounts;
+    TestCard card;
 
     /** The customer has 100,000 and one card. */
     @BeforeEach
-    void createCard(@Autowired WebApplicationContext application, @Autowired LedgerService ledger) {
+    void createCard(@Autowired WebApplicationContext application, @Autowired LedgerService ledger)
+            throws GeneralSecurityException {
         api = MockMvcTester.from(application);
-        TestAccounts accounts = TestAccounts.create(jdbc, ledger);
-        jdbc.sql("INSERT INTO card (token, account_id, last_day) VALUES ('card-1', ?, '2099-12-31')")
-                .param(accounts.customer()).update();
-        payment = """
-                {"terminalId": "terminal-1", "code": "A1", "cardToken": "card-1", "merchantId": %d, "amount": 80000}
-                """.formatted(accounts.merchant());
+        accounts = TestAccounts.create(jdbc, ledger);
+        card = TestCard.create();
+        jdbc.sql("INSERT INTO card (token, account_id, last_day, public_key) VALUES ('card-1', ?, '2099-12-31', ?)")
+                .params(accounts.customer(), card.publicKey()).update();
     }
 
     @Test
     void acceptsAPaymentWithTheHold() {
-        MvcTestResult answer = send(payment);
+        MvcTestResult answer = send(signed(accounts.merchant(), 80_000));
 
         long hold = jdbc.sql("SELECT id FROM hold").query(Long.class).single();
         assertThat(answer).hasStatusOk().bodyJson()
@@ -54,7 +55,7 @@ class CardPaymentControllerTest {
     // The request is valid and got its final answer, so the terminal must not treat it as an error.
     @Test
     void answersARefusalWithOk() {
-        assertThat(send(payment.replace("80000", "100001"))).hasStatusOk().bodyJson()
+        assertThat(send(signed(accounts.merchant(), 100_001))).hasStatusOk().bodyJson()
                 .isStrictlyEqualTo("{\"status\": \"REFUSED\", \"reason\": \"NOT_ENOUGH_MONEY\"}");
     }
 
@@ -64,21 +65,40 @@ class CardPaymentControllerTest {
         "\"amount\": 80000 , \"amount\": 80000.5, Failed to read request",
         "\"amount\"       , \"none\"          , Failed to read request",
         "\"code\"         , \"none\"          , code is required",
-        "card-1           , card-2            , card is unknown",
-        "`\"merchantId\": `, `\"merchantId\": -`, does not exist"
+        "\"signature\"    , \"none\"          , signature is required",
+        "\"signedAt\"     , \"none\"          , Failed to read request",
+        "card-1           , card-2            , card is unknown or the signature is wrong",
+        "\"amount\": 80000 , \"amount\": 80001  , card is unknown or the signature is wrong"
     })
     void explainsWhatIsWrongWithARequest(String part, String replacement, String reason) {
-        assertThat(send(payment.replace(part, replacement))).hasStatus(HttpStatus.BAD_REQUEST).bodyJson()
+        String request = signed(accounts.merchant(), 80_000).replace(part, replacement);
+
+        assertThat(send(request)).hasStatus(HttpStatus.BAD_REQUEST).bodyJson()
                 .extractingPath("$.detail").asString().contains(reason);
         assertThat(jdbc.sql("SELECT count(*) FROM hold").query(Long.class).single()).isZero();
     }
 
     @Test
-    void reportsACodeThatWasUsedForAnotherPayment() {
-        send(payment);
+    void explainsThatAMerchantDoesNotExist() {
+        assertThat(send(signed(-1, 80_000))).hasStatus(HttpStatus.BAD_REQUEST).bodyJson()
+                .extractingPath("$.detail").asString().contains("does not exist");
+    }
 
-        assertThat(send(payment.replace("80000", "10000"))).hasStatus(HttpStatus.CONFLICT).bodyJson()
+    @Test
+    void reportsACodeThatWasUsedForAnotherPayment() {
+        send(signed(accounts.merchant(), 80_000));
+
+        assertThat(send(signed(accounts.merchant(), 10_000))).hasStatus(HttpStatus.CONFLICT).bodyJson()
                 .extractingPath("$.detail").isEqualTo("code A1 of terminal-1 was already used for a different payment");
+    }
+
+    private String signed(long merchant, long amount) {
+        CardPayment payment = new CardPayment("terminal-1", "A1", new CardToken("card-1"), merchant, amount);
+        CardSignature signature = card.sign(payment);
+        return """
+                {"terminalId": "terminal-1", "code": "A1", "cardToken": "card-1", "merchantId": %d, "amount": %d,
+                 "signedAt": %d, "signature": "%s"}
+                """.formatted(merchant, amount, signature.signedAt(), signature.value());
     }
 
     private MvcTestResult send(String json) {
