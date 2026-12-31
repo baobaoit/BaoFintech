@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.baobaoit.baofintech.PostgresTestConfiguration;
 import io.github.baobaoit.baofintech.ledger.LedgerService;
 import java.security.GeneralSecurityException;
+import java.util.Random;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -140,6 +142,27 @@ class CardPaymentControllerTest {
 
         assertThat(send("/card-collections", collection(hold, 50_000))).hasStatus(HttpStatus.CONFLICT).bodyJson()
                 .extractingPath("$.detail").asString().endsWith("was already used for a different collection");
+    }
+
+    // A 500 would tell the sender to send the same request again.
+    @ParameterizedTest
+    @ValueSource(strings = {"zero in token", "long payment code", "zero in collection code", "long collection code"})
+    void refusesTextThatTheDatabaseCannotStore(String problem) {
+        // Random, because PostgreSQL compresses repeated letters until they fit.
+        String tooLong = new Random(1).ints(8_000, 'a', 'z' + 1)
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();
+        String collection = collection(holdMoney(), 60_000);
+
+        MvcTestResult answer = switch (problem) {
+            case "zero in token" -> send(signed(accounts.merchant(), 10_000).replace("card-1", "card\\u0000"));
+            case "long payment code" -> send(signed(accounts.merchant(), 10_000)
+                    .replace("\"code\": \"A1", "\"code\": \"" + tooLong));
+            case "zero in collection code" -> send("/card-collections", collection.replace("C1", "C\\u0000"));
+            default -> send("/card-collections", collection.replace("C1", tooLong));
+        };
+
+        assertThat(answer).hasStatus(HttpStatus.BAD_REQUEST).bodyJson()
+                .extractingPath("$.detail").asString().contains("at most 64 letters, digits and dashes");
     }
 
     private long holdMoney() {

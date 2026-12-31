@@ -143,6 +143,26 @@ class CardServiceTest {
         assertThat(count("hold")).isZero();
     }
 
+    // Cards of different customers do not wait for each other, so the ledger is the one that finds the code taken.
+    @Test
+    void reportsACodeThatACardOfAnotherCustomerUsesAtTheSameTime() {
+        long other = jdbc.sql("INSERT INTO account (type) VALUES ('CUSTOMER') RETURNING id").query(Long.class).single();
+        insertCard("card-2", card.publicKey());
+        jdbc.sql("UPDATE card SET account_id = ? WHERE token = 'card-2'").param(other).update();
+
+        CompletableFuture<CardPaymentResult> slow = transaction.execute(status -> {
+            jdbc.sql("LOCK TABLE hold IN SHARE MODE").update();
+            var started = CompletableFuture.supplyAsync(() -> pay("A1", 80_000));
+            await().until(() -> count("pg_locks WHERE NOT granted") == 1);
+            assertThat(pay("A1", "card-2", 1_000)).isEqualTo(NO_MONEY);
+            return started;
+        });
+
+        assertThatExceptionOfType(CompletionException.class).isThrownBy(slow::join)
+                .withCauseExactlyInstanceOf(CodeAlreadyUsedException.class);
+        assertThat(count("hold")).isZero();
+    }
+
     private CardPaymentResult pay(String code, long amount) {
         return pay(code, "card-1", amount);
     }

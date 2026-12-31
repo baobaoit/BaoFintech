@@ -9,8 +9,8 @@ interface Ledger {
      * @param payment the merchant, the amount, and the terminal and code that make a repeat harmless
      * @param accountId the ledger account that pays
      * @return accepted with the new hold, or refused when too little money is available
-     * @throws IllegalArgumentException if the merchant does not exist, the amount is too large, or the
-     *     ledger already used the code for a different request
+     * @throws CodeAlreadyUsedException if the terminal used the code for a different payment
+     * @throws IllegalArgumentException if the merchant does not exist or the amount is too large
      */
     CardPaymentResult hold(CardPayment payment, long accountId);
 
