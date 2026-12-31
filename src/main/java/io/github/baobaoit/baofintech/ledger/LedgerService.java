@@ -123,6 +123,29 @@ public class LedgerService {
         return processed.holdResult();
     }
 
+    /**
+     * Moves held money to the merchant and closes the hold. What is not collected becomes available to
+     * the customer again.
+     *
+     * <p>Sending the same code again returns the first result and moves no money. Collections of one
+     * hold wait for each other, so only one of them moves the money.
+     *
+     * @param request the code, reason and creator
+     * @param holdId the hold to collect
+     * @param merchantId the merchant that asks, who must be the one the money is promised to
+     * @param amount how much moves, at most the held amount
+     * @return accepted with the id of the new transaction; never refused, because the money is held
+     * @throws IllegalArgumentException if this merchant has no such hold, it holds less than the amount or
+     *     was already collected, or the code was already used for a different request
+     * @throws IllegalStateException if the caller's database transaction does not use READ COMMITTED
+     */
+    public TransactionResult collect(RequestInfo request, HoldId holdId, AccountId merchantId, Amount amount) {
+        LedgerTransaction collection =
+                LedgerTransaction.collection(request, holdId, repository.findHold(holdId), merchantId, amount);
+        repository.lockAccount(collection.debit().id());
+        return processOnce(request.code(), collection);
+    }
+
     // The caller must hold the lock of the debited account.
     private TransactionResult processOnce(TransactionCode code, LedgerTransaction asked) {
         ProcessedCode processed = repository.findCode(code).orElseGet(() -> process(code, asked));
@@ -136,7 +159,11 @@ public class LedgerService {
         if (asked.reversedId() != null && repository.isReversed(asked.reversedId())) {
             throw new IllegalArgumentException("transaction " + asked.reversedId() + " was already reversed");
         }
-        boolean covered = fundsOf(asked.debit()).cover(asked.amount());
+        if (asked.collectedHoldId() != null && repository.isCollected(asked.collectedHoldId())) {
+            throw new IllegalArgumentException("hold " + asked.collectedHoldId() + " was already collected");
+        }
+        // The available balance leaves out held money, but that is what a collection spends.
+        boolean covered = asked.collectedHoldId() != null || fundsOf(asked.debit()).cover(asked.amount());
         return saveCode(code, ProcessedCode.of(asked, covered ? repository.save(asked) : null));
     }
 

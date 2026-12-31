@@ -84,7 +84,7 @@ checking for it.
 
 ## Holds
 
-Nothing collects or ends a hold yet. The slices are in
+Nothing ends a hold yet, so a merchant can still collect late. The slices are in
 [card.md](card.md#slices).
 
 A hold promises part of a customer's money to one merchant. No money has moved,
@@ -96,7 +96,8 @@ so it is a row in its own table and not a debit or credit line.
   it and when it ends, so that the bank can explain it to the customer.
 - Collecting writes the two lines and closes the hold in one database
   transaction. It is a wrong request if the merchant is another one, the amount
-  is above the hold, or the hold was already collected.
+  is above the hold, or the hold was already collected. Another merchant gets the
+  same answer as for an unknown hold.
 - Within its time, a hold always covers the merchant. After that, the merchant is
   paid only if the available balance is enough.
 - Holds and collections are processed once per code, like every other request.
