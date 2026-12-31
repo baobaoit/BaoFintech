@@ -11,8 +11,9 @@ import java.time.ZoneId;
  * @param accountId the ledger account that pays
  * @param locked whether the bank stopped the card, for example because it was stolen
  * @param lastDay the last day on which the card can be used, in Vietnam time
+ * @param key checks what the card signed, or null when the card has no key yet
  */
-record Card(CardToken token, long accountId, boolean locked, LocalDate lastDay) {
+record Card(CardToken token, long accountId, boolean locked, LocalDate lastDay, CardKey key) {
 
     // The server may run in UTC, where a day ends 7 hours later than for the customer.
     private static final ZoneId BANK_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");

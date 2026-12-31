@@ -35,5 +35,20 @@ Then change the request and send it again:
 | Only `amount` | 409: the code belongs to another payment |
 | `code` to `A4`, `amount` to `80000.5` | 400: whole VND only |
 
+### Let the card sign
+
+A small program plays the card and the terminal. The first command creates the
+keys of `card-1` and prints another command, which gives the bank the public key.
+Run both again after starting over.
+
+```bash
+java dev/CardTerminal.java new-key
+java dev/CardTerminal.java pay A5 10000
+```
+
+The bank does not check the signature yet, so `curl` can still pay without one.
+
+### Change the code
+
 After changing the code, run `./mvnw package` and `docker compose restart tomcat`.
 Stop everything and delete the data with `docker compose down -v`.
