@@ -133,7 +133,8 @@ calling `LedgerService`.
 - A card can still be used on its last day, which ends at midnight in Vietnam.
   Nothing issues cards yet, so they are added to the database by hand.
 - Tests create their keys when they run. No private key is committed.
-- Terminals and merchants do not prove who they are yet, so the API must run only
+- Terminals and merchants do not prove who they are yet (see
+  [merchant.md](merchant.md)), so the API must run only
   on a developer's machine. Whoever knows a hold and its merchant could collect
   1 VND, which closes the hold and makes the merchant lose the rest.
 - No PIN, no spending limits, and a merchant cannot cancel a hold.

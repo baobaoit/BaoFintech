@@ -1,7 +1,8 @@
 # BaoFintech
 
 A project to learn Java, core banking and card payments by building them. The
-designs are in [docs/ledger.md](docs/ledger.md) and [docs/card.md](docs/card.md).
+designs are in [docs/ledger.md](docs/ledger.md), [docs/card.md](docs/card.md) and
+[docs/merchant.md](docs/merchant.md).
 
 ## Try it on your machine
 
