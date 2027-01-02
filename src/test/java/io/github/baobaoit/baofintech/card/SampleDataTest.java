@@ -3,6 +3,7 @@ package io.github.baobaoit.baofintech.card;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.baobaoit.baofintech.PostgresTestConfiguration;
+import io.github.baobaoit.baofintech.signature.TestSigner;
 import java.io.IOException;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -27,10 +28,14 @@ class SampleDataTest {
     @Autowired
     JdbcClient jdbc;
 
+    TestSigner terminal = TestSigner.create();
+
     @Test
     void givesTheAnswersShownInTheReadme() {
         TestCard card = TestCard.create();
         jdbc.sql("UPDATE card SET public_key = ? WHERE token = 'card-1'").param(card.publicKey()).update();
+        jdbc.sql("INSERT INTO terminal (id, merchant_id, public_key) VALUES ('terminal-1', 3, ?)")
+                .param(terminal.publicKey()).update();
 
         assertThat(pay(card, "A1", 80_000)).isEqualTo(new CardPaymentResult.Accepted(1));
         assertThat(pay(card, "A2", 50_000))
@@ -54,6 +59,8 @@ class SampleDataTest {
 
     private CardPaymentResult pay(TestCard card, String code, long amount) {
         CardPayment payment = new CardPayment("terminal-1", code, new CardToken("card-1"), 3, amount);
-        return cards.pay(payment, card.sign(payment));
+        CardSignature signature = card.sign(payment);
+        String text = payment.textToSign(signature.signedAt());
+        return cards.pay(new SignedPayment(payment, signature, terminal.sign(text)));
     }
 }

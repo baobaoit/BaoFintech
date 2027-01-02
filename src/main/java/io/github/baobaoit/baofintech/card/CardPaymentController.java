@@ -3,8 +3,10 @@ package io.github.baobaoit.baofintech.card;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.baobaoit.baofintech.card.CardPaymentResult.Accepted;
 import io.github.baobaoit.baofintech.card.CardPaymentResult.Refused;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -26,7 +28,7 @@ class CardPaymentController {
     }
 
     record Request(String terminalId, String code, String cardToken, long merchantId, long amount,
-            long signedAt, String signature) {
+            long signedAt, String signature, String terminalSignature) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -38,7 +40,8 @@ class CardPaymentController {
     Response pay(@RequestBody Request request) {
         CardPayment payment = new CardPayment(request.terminalId(), request.code(),
                 new CardToken(request.cardToken()), request.merchantId(), request.amount());
-        return switch (cards.pay(payment, new CardSignature(request.signedAt(), request.signature()))) {
+        CardSignature signature = new CardSignature(request.signedAt(), request.signature());
+        return switch (cards.pay(new SignedPayment(payment, signature, request.terminalSignature()))) {
             case Accepted accepted -> new Response("ACCEPTED", accepted.holdId(), null);
             case Refused refused -> new Response("REFUSED", null, refused.reason());
         };
@@ -67,6 +70,13 @@ class CardPaymentController {
     @ExceptionHandler
     ProblemDetail explain(IllegalArgumentException wrong) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, wrong.getMessage());
+    }
+
+    // HTTP requires the header in every 401. It names what was missing.
+    @ExceptionHandler
+    ResponseEntity<ProblemDetail> explain(NotProvenException wrong) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).header(HttpHeaders.WWW_AUTHENTICATE, "TerminalSignature")
+                .body(ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, wrong.getMessage()));
     }
 
     @ExceptionHandler

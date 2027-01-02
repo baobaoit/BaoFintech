@@ -37,8 +37,9 @@ the money only in the evening. At 10:00 the card pays 50,000 at shop B.
 
 ### Pay by card
 
-1. The terminal sends the transaction code, card token, merchant, amount, time
-   and the card's signature over all of them.
+1. The terminal sends the transaction code, card token, merchant, amount, time,
+   and two signatures over all of them: of the card and of the terminal. A terminal
+   that is not proven is answered first, see [merchant.md](merchant.md#pay-by-card).
 2. Find the card and check the signature. If it is wrong, reject the request and
    save nothing, so that a forged request cannot use up a code. The message is the
    same as for an unknown card, so that nobody can find out which tokens exist.
@@ -68,13 +69,15 @@ new payments only.
 
 ```json
 {"terminalId": "terminal-1", "code": "A1", "cardToken": "card-1", "merchantId": 3, "amount": 80000,
- "signedAt": 1798596000, "signature": "Base64 of what the card signed"}
+ "signedAt": 1798596000, "signature": "Base64 of what the card signed",
+ "terminalSignature": "Base64 of the same text, signed by the terminal"}
 ```
 
 | Status | When | What the terminal does |
 |---|---|---|
 | 200 | `ACCEPTED` with a `holdId`, or `REFUSED` with a `reason` | Shows the answer. It is final |
-| 400 | Something is missing or wrong, the card or merchant is unknown, or the card did not sign this | Corrects the request |
+| 400 | Something is missing or wrong, the card is unknown, or the card did not sign this | Corrects the request |
+| 401 | The terminal is unknown, is of another merchant, or did not sign this | Stops. The shop asks the bank |
 | 409 | The code was used for a different payment | Uses a new code |
 | 5xx, or no answer | The bank failed, and the terminal cannot know if the money is held | Sends the same request again |
 
@@ -87,7 +90,8 @@ codes and card tokens have at most 64 letters, digits and dashes.
 {"merchantId": 3, "code": "C1", "holdId": 1, "amount": 60000}
 ```
 
-The statuses mean the same. 200 is `ACCEPTED` with a `transactionId`, or `REFUSED`
+The statuses mean the same, except that merchants cannot be told apart yet, so there
+is no 401. 200 is `ACCEPTED` with a `transactionId`, or `REFUSED`
 when the hold has ended and the customer has too little for the whole amount.
 400 is also the answer when the hold is already collected, is for another merchant
 or holds less than the amount.
