@@ -161,6 +161,18 @@ class CardPaymentControllerTest {
         assertThat(send("/card-collections", collection(hold, 80_000))).hasStatusOk();
     }
 
+    // Somebody may have copied the request with the wrong number. It must not close a hold that is made later.
+    @Test
+    void neverCollectsAHoldThatWasMadeAfterTheRequest() {
+        String wrongNumber = collection(holdMoney() + 1, 1);
+        assertThat(send("/card-collections", wrongNumber)).hasStatus(HttpStatus.BAD_REQUEST);
+
+        send(signed("A2", accounts.merchant(), 20_000));
+
+        assertThat(jdbc.sql("SELECT count(*) FROM hold").query(Long.class).single()).isEqualTo(2);
+        assertThat(send("/card-collections", wrongNumber)).hasStatus(HttpStatus.BAD_REQUEST);
+    }
+
     // Final like a refused payment, so the merchant must not treat it as an error and send it again.
     @Test
     void answersALateCollectionWithARefusalWhenTheMoneyIsGone() {
