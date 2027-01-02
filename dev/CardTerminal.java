@@ -21,13 +21,13 @@ import java.util.Base64;
  */
 public class CardTerminal {
 
-    // Git ignores target, so the private key cannot be committed. A real card never lets it out.
-    private static final Path KEY = Path.of(System.getenv().getOrDefault("CARD_KEY", "target/card-1.key"));
+    // Git ignores target, so the private keys cannot be committed. A real card or terminal never lets its key out.
+    private static final Path FOLDER = Path.of(System.getenv().getOrDefault("KEY_FOLDER", "target"));
     private static final String BANK = System.getenv().getOrDefault("BANK_URL", "http://localhost:8080");
 
     public static void main(String[] args) throws Exception {
         if (args.length == 1 && args[0].equals("new-key")) {
-            createKey();
+            createKeys();
         } else if (args.length == 3 && args[0].equals("pay")) {
             pay(args[1], Long.parseLong(args[2]));
         } else if (args.length == 4 && args[0].equals("collect")) {
@@ -39,24 +39,36 @@ public class CardTerminal {
         }
     }
 
-    private static void createKey() throws GeneralSecurityException, IOException {
-        KeyPair keys = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
-        Files.write(KEY, keys.getPrivate().getEncoded());
+    private static void createKeys() throws GeneralSecurityException, IOException {
         System.out.printf("""
-                The private key is in %s. Now give the bank the public key:
+                The private keys of the card and the terminal are in %s. Now give the bank the public keys:
 
                 docker compose exec postgres psql -U postgres \
-                -c "UPDATE card SET public_key = '%s' WHERE token = 'card-1'"
-                """, KEY, Base64.getEncoder().encodeToString(keys.getPublic().getEncoded()));
+                -c "UPDATE card SET public_key = '%s' WHERE token = 'card-1'; \
+                INSERT INTO terminal (id, merchant_id, public_key) VALUES ('terminal-1', 3, '%s') \
+                ON CONFLICT (id) DO UPDATE SET public_key = excluded.public_key"
+                """, FOLDER, createKey("card-1"), createKey("terminal-1"));
+    }
+
+    private static String createKey(String owner) throws GeneralSecurityException, IOException {
+        KeyPair keys = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        Files.write(keyOf(owner), keys.getPrivate().getEncoded());
+        return Base64.getEncoder().encodeToString(keys.getPublic().getEncoded());
+    }
+
+    private static Path keyOf(String owner) {
+        return FOLDER.resolve(owner + ".key");
     }
 
     private static void pay(String code, long amount) throws Exception {
         long signedAt = Instant.now().getEpochSecond();
-        String signature = sign("terminal-1\n%s\ncard-1\n3\n%d\n%d".formatted(code, amount, signedAt));
+        // The card proves that the customer pays, and the terminal where the request comes from.
+        String text = "terminal-1\n%s\ncard-1\n3\n%d\n%d".formatted(code, amount, signedAt);
         String json = """
                 {"terminalId": "terminal-1", "code": "%s", "cardToken": "card-1", "merchantId": 3, "amount": %d,
-                 "signedAt": %d, "signature": "%s"}
-                """.formatted(code, amount, signedAt, signature);
+                 "signedAt": %d, "signature": "%s",
+                 "terminalSignature": "%s"}
+                """.formatted(code, amount, signedAt, sign("card-1", text), sign("terminal-1", text));
         send("/card-payments", json);
     }
 
@@ -67,8 +79,8 @@ public class CardTerminal {
         System.out.println(json + answer.statusCode() + " " + answer.body());
     }
 
-    private static String sign(String text) throws GeneralSecurityException, IOException {
-        PKCS8EncodedKeySpec key = new PKCS8EncodedKeySpec(Files.readAllBytes(KEY));
+    private static String sign(String owner, String text) throws GeneralSecurityException, IOException {
+        PKCS8EncodedKeySpec key = new PKCS8EncodedKeySpec(Files.readAllBytes(keyOf(owner)));
         Signature signer = Signature.getInstance("Ed25519");
         signer.initSign(KeyFactory.getInstance("Ed25519").generatePrivate(key));
         signer.update(text.getBytes(StandardCharsets.UTF_8));
