@@ -2,6 +2,7 @@ package io.github.baobaoit.baofintech.card;
 
 import io.github.baobaoit.baofintech.card.CardPaymentResult.Accepted;
 import io.github.baobaoit.baofintech.card.CardPaymentResult.Refused;
+import io.github.baobaoit.baofintech.signature.SignatureKey;
 import java.time.LocalDate;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -22,7 +23,7 @@ class JdbcCardRepository implements CardRepository {
                 .param(token.value())
                 .query((row, number) -> new Card(token, row.getLong("account_id"), row.getBoolean("locked"),
                         row.getObject("last_day", LocalDate.class),
-                        Optional.ofNullable(row.getString("public_key")).map(CardKey::parse).orElse(null)))
+                        Optional.ofNullable(row.getString("public_key")).map(SignatureKey::parse).orElse(null)))
                 .optional();
     }
 

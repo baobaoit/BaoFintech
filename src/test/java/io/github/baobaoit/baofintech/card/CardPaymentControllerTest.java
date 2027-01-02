@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.baobaoit.baofintech.PostgresTestConfiguration;
 import io.github.baobaoit.baofintech.ledger.LedgerService;
-import java.security.GeneralSecurityException;
 import java.util.Random;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,7 +36,7 @@ class CardPaymentControllerTest {
     /** The customer has 100,000 and one card. */
     @BeforeEach
     void createCard(@Autowired WebApplicationContext application, @Autowired LedgerService ledger)
-            throws GeneralSecurityException {
+            {
         api = MockMvcTester.from(application);
         accounts = TestAccounts.create(jdbc, ledger);
         card = TestCard.create();
