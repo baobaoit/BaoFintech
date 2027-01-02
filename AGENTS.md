@@ -96,7 +96,8 @@ Co-authored-by: Claude <noreply@anthropic.com>
 
 - **Types**: `feat`, `fix`, `test`, `perf`, `refactor`, `docs`, `build`, `ci`,
   `chore`.
-- **Scope** is optional: `card`, `ledger`, `notification`, `admin`.
+- **Scope** is optional: `card`, `ledger`, `merchant`, `notification`,
+  `admin`.
 - **Summary**: English, imperative, lowercase, no final period. The whole first
   line has at most 72 characters.
 - `perf` commits include before and after numbers in the body.
