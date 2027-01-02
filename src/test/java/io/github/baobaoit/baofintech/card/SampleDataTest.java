@@ -3,7 +3,6 @@ package io.github.baobaoit.baofintech.card;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.baobaoit.baofintech.PostgresTestConfiguration;
-import java.security.GeneralSecurityException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -23,7 +22,7 @@ class SampleDataTest {
     CardService cards;
 
     @Test
-    void givesTheAnswersShownInTheReadme(@Autowired JdbcClient jdbc) throws GeneralSecurityException {
+    void givesTheAnswersShownInTheReadme(@Autowired JdbcClient jdbc) {
         TestCard card = TestCard.create();
         jdbc.sql("UPDATE card SET public_key = ? WHERE token = 'card-1'").param(card.publicKey()).update();
 

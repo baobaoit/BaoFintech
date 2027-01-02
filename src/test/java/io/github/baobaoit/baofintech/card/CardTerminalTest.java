@@ -3,6 +3,7 @@ package io.github.baobaoit.baofintech.card;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sun.net.httpserver.HttpServer;
+import io.github.baobaoit.baofintech.signature.SignatureKey;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -36,7 +37,8 @@ class CardTerminalTest {
                 sent.get("amount").asLong());
         CardSignature signature = new CardSignature(sent.get("signedAt").asLong(), sent.get("signature").asString());
         assertThat(payment).isEqualTo(new CardPayment("terminal-1", "A1", new CardToken("card-1"), 3, 80_000));
-        assertThat(CardKey.parse(instructions.split("'")[1]).signed(payment, signature)).isTrue();
+        SignatureKey key = SignatureKey.parse(instructions.split("'")[1]);
+        assertThat(key.signed(payment.textToSign(signature.signedAt()), signature.value())).isTrue();
     }
 
     @Test

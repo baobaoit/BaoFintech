@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import io.github.baobaoit.baofintech.PostgresTestConfiguration;
 import io.github.baobaoit.baofintech.card.CardPaymentResult.Refused;
+import io.github.baobaoit.baofintech.signature.SignatureKey;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
 import java.security.PublicKey;
@@ -49,7 +50,7 @@ class CardRepositoryTest {
 
         PublicKey key = KeyPairGenerator.getInstance("Ed25519").generateKeyPair().getPublic();
         jdbc.sql("UPDATE card SET public_key = ?").param(Base64.getEncoder().encodeToString(key.getEncoded())).update();
-        assertThat(cards.lock(new CardToken("card-1"))).get().extracting(Card::key).isEqualTo(new CardKey(key));
+        assertThat(cards.lock(new CardToken("card-1"))).get().extracting(Card::key).isEqualTo(new SignatureKey(key));
         assertThat(cards.lock(new CardToken("card-2"))).isEmpty();
     }
 

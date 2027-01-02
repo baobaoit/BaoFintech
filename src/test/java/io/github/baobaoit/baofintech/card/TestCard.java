@@ -1,22 +1,17 @@
 package io.github.baobaoit.baofintech.card;
 
-import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.Signature;
+import io.github.baobaoit.baofintech.signature.TestSigner;
 import java.time.Instant;
-import java.util.Base64;
 
-/** A card that can sign. Its keys are made when a test runs. */
-record TestCard(KeyPair keys) {
+/** A card that can sign. */
+record TestCard(TestSigner signer) {
 
-    static TestCard create() throws GeneralSecurityException {
-        return new TestCard(KeyPairGenerator.getInstance("Ed25519").generateKeyPair());
+    static TestCard create() {
+        return new TestCard(TestSigner.create());
     }
 
     String publicKey() {
-        return Base64.getEncoder().encodeToString(keys.getPublic().getEncoded());
+        return signer.publicKey();
     }
 
     CardSignature sign(CardPayment payment) {
@@ -29,13 +24,6 @@ record TestCard(KeyPair keys) {
     }
 
     String sign(String text) {
-        try {
-            Signature signer = Signature.getInstance("Ed25519");
-            signer.initSign(keys.getPrivate());
-            signer.update(text.getBytes(StandardCharsets.UTF_8));
-            return Base64.getEncoder().encodeToString(signer.sign());
-        } catch (GeneralSecurityException broken) {
-            throw new IllegalStateException(broken);
-        }
+        return signer.sign(text);
     }
 }

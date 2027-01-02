@@ -9,7 +9,6 @@ import io.github.baobaoit.baofintech.PostgresTestConfiguration;
 import io.github.baobaoit.baofintech.card.CardPaymentResult.Accepted;
 import io.github.baobaoit.baofintech.card.CardPaymentResult.Refused;
 import io.github.baobaoit.baofintech.ledger.LedgerService;
-import java.security.GeneralSecurityException;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -46,7 +45,7 @@ class CardServiceTest {
     TestCard card;
 
     @BeforeEach
-    void createCard() throws GeneralSecurityException {
+    void createCard() {
         accounts = TestAccounts.create(jdbc, ledger);
         card = TestCard.create();
         insertCard("card-1", card.publicKey());
@@ -88,7 +87,7 @@ class CardServiceTest {
 
     // One message for all, so that nobody can find out which tokens exist.
     @Test
-    void savesNothingUnlessTheCardSignedThePayment() throws GeneralSecurityException {
+    void savesNothingUnlessTheCardSignedThePayment() {
         insertCard("card-without-key", null);
         CardPayment forged = payment("A1", "card-1", 80_000);
         CardSignature forgedSignature = TestCard.create().sign(forged);
