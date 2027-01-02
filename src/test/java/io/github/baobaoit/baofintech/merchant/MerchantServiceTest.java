@@ -41,22 +41,32 @@ class MerchantServiceTest {
 
     @Test
     void acceptsARequestThatTheTerminalSignedForItsOwnMerchant() {
-        assertThat(merchants.isProven(request("terminal-1", shopA, first))).isTrue();
-        assertThat(merchants.isProven(request("terminal-2", shopA, second))).isTrue();
+        assertThat(merchants.lockSender(request("terminal-1", shopA, first)))
+                .contains(new Terminal("terminal-1", false));
+    }
+
+    @Test
+    void blocksOneTerminalAndNotTheOthersOfTheShop() {
+        jdbc.sql("UPDATE terminal SET blocked = true WHERE id = 'terminal-1'").update();
+
+        assertThat(merchants.lockSender(request("terminal-1", shopA, first)))
+                .contains(new Terminal("terminal-1", true));
+        assertThat(merchants.lockSender(request("terminal-2", shopA, second)))
+                .contains(new Terminal("terminal-2", false));
     }
 
     @Test
     void refusesEverybodyElse() {
-        assertThat(merchants.isProven(request("terminal-1", shopA, second))).isFalse();
-        assertThat(merchants.isProven(request("terminal-1", shopB, first))).isFalse();
-        assertThat(merchants.isProven(request("terminal-3", shopA, first))).isFalse();
+        assertThat(merchants.lockSender(request("terminal-1", shopA, second))).isEmpty();
+        assertThat(merchants.lockSender(request("terminal-1", shopB, first))).isEmpty();
+        assertThat(merchants.lockSender(request("terminal-3", shopA, first))).isEmpty();
     }
 
     @Test
     void refusesATextThatChangedAfterSigning() {
         var changed = new TerminalRequest("terminal-1", shopA, "pay 90000", first.sign("pay 80000"));
 
-        assertThat(merchants.isProven(changed)).isFalse();
+        assertThat(merchants.lockSender(changed)).isEmpty();
     }
 
     @Test

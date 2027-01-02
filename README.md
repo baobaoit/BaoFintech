@@ -54,6 +54,18 @@ docker compose exec postgres psql -U postgres -c "UPDATE hold SET created_at = n
 | `collect C1 1 80000` | 200, `REFUSED`: the merchant is late and only 50,000 is left |
 | `collect C2 1 50000` | 200: the merchant asks for less, with a new code |
 
+To see what happens after a terminal is stolen, start over again, pay 80,000, and
+block the terminal:
+
+```bash
+docker compose exec postgres psql -U postgres -c "UPDATE terminal SET blocked = true WHERE id = 'terminal-1'"
+```
+
+| Then try | Answer |
+|---|---|
+| `pay A2 10000` | 200, `REFUSED`: the terminal is blocked |
+| `collect C1 1 80000` | 200: the customer paid before the theft |
+
 ### Change the code
 
 After changing the code, run `./mvnw package` and `docker compose restart tomcat`.
