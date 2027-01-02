@@ -18,6 +18,6 @@ sealed interface CardPaymentResult {
      */
     record Refused(Reason reason) implements CardPaymentResult {
 
-        enum Reason { CARD_NOT_USABLE, SIGNATURE_NOT_RECENT, NOT_ENOUGH_MONEY }
+        enum Reason { TERMINAL_BLOCKED, CARD_NOT_USABLE, SIGNATURE_NOT_RECENT, NOT_ENOUGH_MONEY }
     }
 }

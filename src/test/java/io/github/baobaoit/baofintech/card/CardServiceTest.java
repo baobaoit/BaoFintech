@@ -9,7 +9,6 @@ import io.github.baobaoit.baofintech.PostgresTestConfiguration;
 import io.github.baobaoit.baofintech.card.CardPaymentResult.Accepted;
 import io.github.baobaoit.baofintech.card.CardPaymentResult.Refused;
 import io.github.baobaoit.baofintech.ledger.LedgerService;
-import java.security.GeneralSecurityException;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -46,7 +45,7 @@ class CardServiceTest {
     TestCard card;
 
     @BeforeEach
-    void createCard() throws GeneralSecurityException {
+    void createCard() {
         accounts = TestAccounts.create(jdbc, ledger);
         card = TestCard.create();
         insertCard("card-1", card.publicKey());
@@ -79,6 +78,33 @@ class CardServiceTest {
     }
 
     @Test
+    void refusesNewPaymentsOfABlockedTerminalButRepeatsItsFirstAnswers() {
+        CardPaymentResult accepted = pay("A1", 50_000);
+        blockTerminal();
+
+        assertThat(pay("A2", 10_000)).isEqualTo(new Refused(Refused.Reason.TERMINAL_BLOCKED));
+        assertThat(pay("A1", 50_000)).isEqualTo(accepted);
+        assertThat(count("hold")).isEqualTo(1);
+    }
+
+    // Otherwise a payment could still be accepted after the bank told the shop that the terminal is blocked.
+    @Test
+    void blockingATerminalWaitsForItsPaymentUnderWay() {
+        CompletableFuture<Void> blocked = transaction.execute(status -> {
+            jdbc.sql("LOCK TABLE hold IN SHARE MODE").update();
+            var payment = CompletableFuture.supplyAsync(() -> pay("A1", 50_000));
+            await().until(() -> count("pg_locks WHERE NOT granted") == 1);
+            var block = CompletableFuture.runAsync(this::blockTerminal);
+            await().until(() -> count("pg_locks WHERE NOT granted") == 2);
+            return CompletableFuture.allOf(payment, block);
+        });
+        blocked.join();
+
+        assertThat(count("hold")).isEqualTo(1);
+        assertThat(pay("A2", 10_000)).isEqualTo(new Refused(Refused.Reason.TERMINAL_BLOCKED));
+    }
+
+    @Test
     void refusesACodeThatWasUsedForAnotherPayment() {
         pay("A1", 80_000);
 
@@ -88,12 +114,12 @@ class CardServiceTest {
 
     // One message for all, so that nobody can find out which tokens exist.
     @Test
-    void savesNothingUnlessTheCardSignedThePayment() throws GeneralSecurityException {
+    void savesNothingUnlessTheCardSignedThePayment() {
         insertCard("card-without-key", null);
         CardPayment forged = payment("A1", "card-1", 80_000);
         CardSignature forgedSignature = TestCard.create().sign(forged);
 
-        for (ThrowingCallable attempt : List.<ThrowingCallable>of(() -> cards.pay(forged, forgedSignature),
+        for (ThrowingCallable attempt : List.<ThrowingCallable>of(() -> pay(forged, forgedSignature),
                 () -> pay("A1", "card-without-key", 80_000), () -> pay("A1", "unknown-card", 80_000))) {
             assertThatIllegalArgumentException().isThrownBy(attempt)
                     .withMessage("card is unknown or the signature is wrong");
@@ -103,13 +129,25 @@ class CardServiceTest {
     }
 
     @Test
+    void savesNothingUnlessTheTerminalSentThePayment() {
+        CardPayment payment = payment("A1", "card-1", 80_000);
+        CardSignature signature = card.sign(payment);
+        var signedByTheCardOnly = new SignedPayment(payment, signature, signature.value());
+
+        assertThatExceptionOfType(NotProvenException.class).isThrownBy(() -> cards.pay(signedByTheCardOnly));
+
+        assertThat(count("card_payment")).isZero();
+        assertThat(count("hold")).isZero();
+    }
+
+    @Test
     void refusesAnOldSignatureUnlessThePaymentHasAnAnswer() {
         CardPayment answered = payment("A1", "card-1", 80_000);
         CardPayment late = payment("A2", "card-1", 10_000);
         CardPaymentResult accepted = pay("A1", 80_000);
 
-        assertThat(cards.pay(answered, card.sign(answered, 310))).isEqualTo(accepted);
-        assertThat(cards.pay(late, card.sign(late, 310))).isEqualTo(new Refused(Refused.Reason.SIGNATURE_NOT_RECENT));
+        assertThat(pay(answered, card.sign(answered, 310))).isEqualTo(accepted);
+        assertThat(pay(late, card.sign(late, 310))).isEqualTo(new Refused(Refused.Reason.SIGNATURE_NOT_RECENT));
     }
 
     @Test
@@ -169,7 +207,11 @@ class CardServiceTest {
 
     private CardPaymentResult pay(String code, String token, long amount) {
         CardPayment payment = payment(code, token, amount);
-        return cards.pay(payment, card.sign(payment));
+        return pay(payment, card.sign(payment));
+    }
+
+    private CardPaymentResult pay(CardPayment payment, CardSignature signature) {
+        return cards.pay(accounts.sign(payment, signature));
     }
 
     private CardPayment payment(String code, String token, long amount) {
@@ -183,6 +225,10 @@ class CardServiceTest {
 
     private void lockCard(boolean locked) {
         jdbc.sql("UPDATE card SET locked = ?").param(locked).update();
+    }
+
+    private void blockTerminal() {
+        jdbc.sql("UPDATE terminal SET blocked = true").update();
     }
 
     private long onlyHold() {

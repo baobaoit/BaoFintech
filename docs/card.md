@@ -37,13 +37,15 @@ the money only in the evening. At 10:00 the card pays 50,000 at shop B.
 
 ### Pay by card
 
-1. The terminal sends the transaction code, card token, merchant, amount, time
-   and the card's signature over all of them.
+1. The terminal sends the transaction code, card token, merchant, amount, time,
+   and two signatures over all of them: of the card and of the terminal. A terminal
+   that is not proven is answered first, see [merchant.md](merchant.md#pay-by-card).
 2. Find the card and check the signature. If it is wrong, reject the request and
    save nothing, so that a forged request cannot use up a code. The message is the
    same as for an unknown card, so that nobody can find out which tokens exist.
 3. If the code already has an answer, return it.
-4. Refuse if the card is locked or expired, or it signed more than 5 minutes ago.
+4. Refuse if the terminal is blocked, the card is locked or expired, or it signed
+   more than 5 minutes ago.
 5. Ask `ledger` to hold the money. It refuses when too little is available.
 6. Save the answer with its code and return it. No money has moved yet.
 
@@ -68,13 +70,15 @@ new payments only.
 
 ```json
 {"terminalId": "terminal-1", "code": "A1", "cardToken": "card-1", "merchantId": 3, "amount": 80000,
- "signedAt": 1798596000, "signature": "Base64 of what the card signed"}
+ "signedAt": 1798596000, "signature": "Base64 of what the card signed",
+ "terminalSignature": "Base64 of the same text, signed by the terminal"}
 ```
 
 | Status | When | What the terminal does |
 |---|---|---|
 | 200 | `ACCEPTED` with a `holdId`, or `REFUSED` with a `reason` | Shows the answer. It is final |
-| 400 | Something is missing or wrong, the card or merchant is unknown, or the card did not sign this | Corrects the request |
+| 400 | Something is missing or wrong, the card is unknown, or the card did not sign this | Corrects the request |
+| 401 | The terminal is unknown, is of another merchant, or did not sign this | Stops. The shop asks the bank |
 | 409 | The code was used for a different payment | Uses a new code |
 | 5xx, or no answer | The bank failed, and the terminal cannot know if the money is held | Sends the same request again |
 
@@ -84,10 +88,12 @@ codes and card tokens have at most 64 letters, digits and dashes.
 `POST /card-collections`:
 
 ```json
-{"merchantId": 3, "code": "C1", "holdId": 1, "amount": 60000}
+{"merchantId": 3, "code": "C1", "holdId": 1, "amount": 60000,
+ "signature": "Base64 of what the merchant signed"}
 ```
 
-The statuses mean the same. 200 is `ACCEPTED` with a `transactionId`, or `REFUSED`
+The statuses mean the same, and 401 that the merchant is unknown or did not sign
+this, see [merchant.md](merchant.md#collect-the-money). 200 is `ACCEPTED` with a `transactionId`, or `REFUSED`
 when the hold has ended and the customer has too little for the whole amount.
 400 is also the answer when the hold is already collected, is for another merchant
 or holds less than the amount.
@@ -133,9 +139,8 @@ calling `LedgerService`.
 - A card can still be used on its last day, which ends at midnight in Vietnam.
   Nothing issues cards yet, so they are added to the database by hand.
 - Tests create their keys when they run. No private key is committed.
-- Terminals and merchants do not prove who they are yet, so the API must run only
-  on a developer's machine. Whoever knows a hold and its merchant could collect
-  1 VND, which closes the hold and makes the merchant lose the rest.
+- The API runs only on a developer's machine, see
+  [merchant.md](merchant.md#assumptions).
 - No PIN, no spending limits, and a merchant cannot cancel a hold.
 
 ## Slices
