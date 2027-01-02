@@ -37,7 +37,7 @@ class SampleDataTest {
         jdbc.sql("INSERT INTO terminal (id, merchant_id, public_key) VALUES ('terminal-1', 3, ?)")
                 .param(terminal.publicKey()).update();
 
-        assertThat(pay(card, "A1", 80_000)).isEqualTo(new CardPaymentResult.Accepted(1));
+        assertThat(pay(card, "A1", 80_000)).isInstanceOf(CardPaymentResult.Accepted.class);
         assertThat(pay(card, "A2", 50_000))
                 .isEqualTo(new CardPaymentResult.Refused(CardPaymentResult.Refused.Reason.NOT_ENOUGH_MONEY));
     }

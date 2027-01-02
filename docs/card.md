@@ -88,7 +88,7 @@ codes and card tokens have at most 64 letters, digits and dashes.
 `POST /card-collections`:
 
 ```json
-{"merchantId": 3, "code": "C1", "holdId": 1, "amount": 60000,
+{"merchantId": 3, "code": "C1", "holdId": 5382917460128374, "amount": 60000,
  "signature": "Base64 of what the merchant signed"}
 ```
 

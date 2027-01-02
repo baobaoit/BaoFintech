@@ -73,8 +73,10 @@ The word at the start keeps this signature from being used for another kind of
 request later, such as a refund.
 
 There is no time in this text. A copied collection can only give this merchant the
-money it asked for, once. A card payment needs the time, because it spends the
-money of somebody else.
+money it asked for, once. For a hold that does not exist, the bank saves nothing, so
+hold numbers are random: a later hold does not get the wrong number that the merchant
+once signed. See [ledger.md](ledger.md#hold-numbers-random). A card payment needs the
+time, because it spends the money of somebody else.
 
 ## Decisions
 
