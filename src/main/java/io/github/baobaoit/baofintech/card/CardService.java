@@ -38,7 +38,8 @@ class CardService {
         CardPayment asked = request.payment();
         CardSignature signature = request.cardSignature();
         // First, so that a sender that is not proven learns nothing about cards and codes.
-        Terminals.Sender terminal = terminals.lockSender(request).orElseThrow(NotProvenException::new);
+        Terminals.Sender terminal = terminals.lockSender(request).orElseThrow(() -> new NotProvenException(
+                "TerminalSignature", "terminal is unknown, of another merchant, or did not sign this"));
         // One message for both, so that nobody can find out which tokens exist.
         Card card = cards.lock(asked.token()).filter(found -> found.signed(asked, signature))
                 .orElseThrow(() -> new IllegalArgumentException("card is unknown or the signature is wrong"));

@@ -70,6 +70,18 @@ class MerchantServiceTest {
     }
 
     @Test
+    void acceptsACollectionOnlyFromTheMerchant() {
+        jdbc.sql("UPDATE merchant SET public_key = ? WHERE account_id = ?").params(second.publicKey(), shopA).update();
+        String signature = second.sign("collect");
+
+        assertThat(merchants.isProven(new MerchantRequest(shopA, "collect", signature))).isTrue();
+        assertThat(merchants.isProven(new MerchantRequest(shopA, "pay", signature))).isFalse();
+        assertThat(merchants.isProven(new MerchantRequest(shopA, "collect", first.sign("collect")))).isFalse();
+        assertThat(merchants.isProven(new MerchantRequest(shopB, "collect", signature))).isFalse();
+        assertThat(merchants.isProven(new MerchantRequest(-1, "collect", signature))).isFalse();
+    }
+
+    @Test
     void refusesTwoTerminalsWithOneName() {
         assertRefused("terminal_pk", () -> insertTerminal("terminal-1", shopB, second.publicKey()));
     }

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.baobaoit.baofintech.PostgresTestConfiguration;
 import io.github.baobaoit.baofintech.ledger.LedgerService;
+import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -120,9 +121,7 @@ class CardPaymentControllerTest {
 
     @ParameterizedTest
     @CsvSource({
-        "\"amount\": 60000, \"amount\": 80001, cannot collect 80001 from a hold of 80000",
-        "\"amount\": 60000, \"amount\": 0    , amount must be greater than zero",
-        "'\"merchantId\": ', '\"merchantId\": 9', hold does not exist",
+        "\"signature\"   , \"none\"          , signature is required",
         "\"holdId\"      , \"none\"          , Failed to read request",
         "\"code\"        , \"none\"          , code is required"
     })
@@ -131,6 +130,35 @@ class CardPaymentControllerTest {
 
         assertThat(send("/card-collections", request)).hasStatus(HttpStatus.BAD_REQUEST).bodyJson()
                 .extractingPath("$.detail").asString().contains(reason);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "0, 80001, cannot collect 80001 from a hold of 80000",
+        "0, 0    , amount must be greater than zero",
+        "1, 60000, hold does not exist"
+    })
+    void explainsWhyAHoldCannotBeCollected(long otherHold, long amount, String reason) {
+        String request = collection(holdMoney() + otherHold, amount);
+
+        assertThat(send("/card-collections", request)).hasStatus(HttpStatus.BAD_REQUEST).bodyJson()
+                .extractingPath("$.detail").asString().contains(reason);
+    }
+
+    // Otherwise whoever knows the hold could collect 1 VND and close it.
+    @Test
+    void keepsTheHoldOpenUnlessTheMerchantCollects() {
+        long hold = holdMoney();
+        CardCollection stolen = new CardCollection(accounts.merchant(), "C1", hold, 1);
+        String byTheTerminal = json(stolen, accounts.terminal().sign(stolen.textToSign()));
+        String changed = collection(hold, 60_000).replace("60000", "1");
+
+        for (String request : List.of(byTheTerminal, changed)) {
+            assertThat(send("/card-collections", request)).hasStatus(HttpStatus.UNAUTHORIZED)
+                    .hasHeader("WWW-Authenticate", "MerchantSignature").bodyJson()
+                    .extractingPath("$.detail").isEqualTo("merchant is unknown or did not sign this");
+        }
+        assertThat(send("/card-collections", collection(hold, 80_000))).hasStatusOk();
     }
 
     // Final like a refused payment, so the merchant must not treat it as an error and send it again.
@@ -180,8 +208,13 @@ class CardPaymentControllerTest {
     }
 
     private String collection(long hold, long amount) {
-        return "{\"merchantId\": %d, \"code\": \"C1\", \"holdId\": %d, \"amount\": %d}"
-                .formatted(accounts.merchant(), hold, amount);
+        CardCollection collection = new CardCollection(accounts.merchant(), "C1", hold, amount);
+        return json(collection, accounts.merchantKey().sign(collection.textToSign()));
+    }
+
+    private static String json(CardCollection asked, String signature) {
+        return "{\"merchantId\": %d, \"code\": \"%s\", \"holdId\": %d, \"amount\": %d, \"signature\": \"%s\"}"
+                .formatted(asked.merchantId(), asked.code(), asked.holdId(), asked.amount(), signature);
     }
 
     private String signed(long merchant, long amount) {

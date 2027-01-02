@@ -36,4 +36,18 @@ public class MerchantService {
                 })
                 .optional().flatMap(found -> found);
     }
+
+    /**
+     * Checks that a merchant itself sent a request.
+     *
+     * @param request what was sent
+     * @return false when the merchant is unknown, has no key yet or did not sign this text
+     * @throws IllegalStateException if the saved key of the merchant is broken
+     */
+    public boolean isProven(MerchantRequest request) {
+        return jdbc.sql("SELECT public_key FROM merchant WHERE account_id = ? AND public_key IS NOT NULL")
+                .param(request.merchantId()).query(String.class).optional()
+                .filter(key -> SignatureKey.parse(key).signed(request.text(), request.signature()))
+                .isPresent();
+    }
 }

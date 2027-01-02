@@ -14,4 +14,10 @@ record CardCollection(long merchantId, String code, long holdId, long amount) {
     CardCollection {
         Name.check(code, "code");
     }
+
+    // The first word keeps this signature from being used for another kind of request.
+    String textToSign() {
+        return String.join("\n", "collect", Long.toString(merchantId), code, Long.toString(holdId),
+                Long.toString(amount));
+    }
 }

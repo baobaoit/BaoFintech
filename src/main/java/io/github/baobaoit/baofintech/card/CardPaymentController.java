@@ -20,10 +20,12 @@ import org.springframework.web.bind.annotation.RestController;
 class CardPaymentController {
 
     private final CardService cards;
+    private final Merchants merchants;
     private final Ledger ledger;
 
-    CardPaymentController(CardService cards, Ledger ledger) {
+    CardPaymentController(CardService cards, Merchants merchants, Ledger ledger) {
         this.cards = cards;
+        this.merchants = merchants;
         this.ledger = ledger;
     }
 
@@ -47,7 +49,7 @@ class CardPaymentController {
         };
     }
 
-    record CollectionRequest(long merchantId, String code, long holdId, long amount) {
+    record CollectionRequest(long merchantId, String code, long holdId, long amount, String signature) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -55,10 +57,14 @@ class CardPaymentController {
     }
 
     // Goes past CardService: the bank promised this money, so a card that was locked since does not matter.
+    // The proof needs no transaction with the collection, because nothing stops a merchant in between.
     @PostMapping("/card-collections")
     CollectionResponse collect(@RequestBody CollectionRequest request) {
         CardCollection collection = new CardCollection(
                 request.merchantId(), request.code(), request.holdId(), request.amount());
+        if (!merchants.sent(new SignedCollection(collection, request.signature()))) {
+            throw new NotProvenException("MerchantSignature", "merchant is unknown or did not sign this");
+        }
         return switch (ledger.collect(collection)) {
             case CardCollectionResult.Accepted accepted ->
                     new CollectionResponse("ACCEPTED", accepted.transactionId(), null);
@@ -75,7 +81,7 @@ class CardPaymentController {
     // HTTP requires the header in every 401. It names what was missing.
     @ExceptionHandler
     ResponseEntity<ProblemDetail> explain(NotProvenException wrong) {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).header(HttpHeaders.WWW_AUTHENTICATE, "TerminalSignature")
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).header(HttpHeaders.WWW_AUTHENTICATE, wrong.missing())
                 .body(ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, wrong.getMessage()));
     }
 
