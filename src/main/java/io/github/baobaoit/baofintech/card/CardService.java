@@ -11,10 +11,12 @@ import org.springframework.transaction.annotation.Transactional;
 class CardService {
 
     private final CardRepository cards;
+    private final Terminals terminals;
     private final Ledger ledger;
 
-    CardService(CardRepository cards, Ledger ledger) {
+    CardService(CardRepository cards, Terminals terminals, Ledger ledger) {
         this.cards = cards;
+        this.terminals = terminals;
         this.ledger = ledger;
     }
 
@@ -25,14 +27,20 @@ class CardService {
      * card was locked or unlocked in between or the signature is old by now. Payments with the same card
      * wait for each other.
      *
-     * @param asked what the terminal asks
-     * @param signature what the card signed
+     * @param request what the terminal asks, signed by the card and the terminal
      * @return accepted with the hold, or refused with the reason
+     * @throws NotProvenException if the terminal did not send this for its own merchant; nothing is saved then
      * @throws CodeAlreadyUsedException if the terminal used the code for a different payment
-     * @throws IllegalArgumentException if the card or merchant is unknown, the signature is wrong or the
+     * @throws IllegalArgumentException if the card is unknown, its signature is wrong or the
      *     amount is too large; nothing is saved then
      */
-    CardPaymentResult pay(CardPayment asked, CardSignature signature) {
+    CardPaymentResult pay(SignedPayment request) {
+        CardPayment asked = request.payment();
+        CardSignature signature = request.cardSignature();
+        // First, so that a sender that is not proven learns nothing about cards and codes.
+        if (!terminals.sent(request)) {
+            throw new NotProvenException();
+        }
         // One message for both, so that nobody can find out which tokens exist.
         Card card = cards.lock(asked.token()).filter(found -> found.signed(asked, signature))
                 .orElseThrow(() -> new IllegalArgumentException("card is unknown or the signature is wrong"));

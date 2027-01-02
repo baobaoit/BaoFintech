@@ -7,7 +7,7 @@ designs are in [docs/ledger.md](docs/ledger.md), [docs/card.md](docs/card.md) an
 ## Try it on your machine
 
 You need Java 21 and Docker. Everything here is fake data, and the API does not
-check who calls it, so do not run it on a server.
+check who collects money, so do not run it on a server.
 
 ```bash
 ./mvnw package
@@ -35,7 +35,7 @@ Then pay 80,000 by card with `java dev/CardTerminal.java pay A1 80000`.
 | `collect C1 1 60000`, where 1 is the `holdId` | 200: the merchant has 60,000 |
 | `collect C2 1 60000` | 400: the hold was already collected |
 | `pay A3 40000` | 200, `ACCEPTED`: the 20,000 that were not collected are free again |
-| Copy the printed JSON of a payment, change `amount` and send it with `curl` | 400: the card did not sign that |
+| Copy the printed JSON of a payment, change `amount` and send it with `curl` | 401: the terminal did not sign that |
 
 ```bash
 curl -i http://localhost:8080/card-payments -H 'Content-Type: application/json' -d 'the changed JSON'

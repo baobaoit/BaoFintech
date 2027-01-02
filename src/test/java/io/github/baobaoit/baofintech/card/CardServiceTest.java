@@ -92,7 +92,7 @@ class CardServiceTest {
         CardPayment forged = payment("A1", "card-1", 80_000);
         CardSignature forgedSignature = TestCard.create().sign(forged);
 
-        for (ThrowingCallable attempt : List.<ThrowingCallable>of(() -> cards.pay(forged, forgedSignature),
+        for (ThrowingCallable attempt : List.<ThrowingCallable>of(() -> pay(forged, forgedSignature),
                 () -> pay("A1", "card-without-key", 80_000), () -> pay("A1", "unknown-card", 80_000))) {
             assertThatIllegalArgumentException().isThrownBy(attempt)
                     .withMessage("card is unknown or the signature is wrong");
@@ -102,13 +102,25 @@ class CardServiceTest {
     }
 
     @Test
+    void savesNothingUnlessTheTerminalSentThePayment() {
+        CardPayment payment = payment("A1", "card-1", 80_000);
+        CardSignature signature = card.sign(payment);
+        var signedByTheCardOnly = new SignedPayment(payment, signature, signature.value());
+
+        assertThatExceptionOfType(NotProvenException.class).isThrownBy(() -> cards.pay(signedByTheCardOnly));
+
+        assertThat(count("card_payment")).isZero();
+        assertThat(count("hold")).isZero();
+    }
+
+    @Test
     void refusesAnOldSignatureUnlessThePaymentHasAnAnswer() {
         CardPayment answered = payment("A1", "card-1", 80_000);
         CardPayment late = payment("A2", "card-1", 10_000);
         CardPaymentResult accepted = pay("A1", 80_000);
 
-        assertThat(cards.pay(answered, card.sign(answered, 310))).isEqualTo(accepted);
-        assertThat(cards.pay(late, card.sign(late, 310))).isEqualTo(new Refused(Refused.Reason.SIGNATURE_NOT_RECENT));
+        assertThat(pay(answered, card.sign(answered, 310))).isEqualTo(accepted);
+        assertThat(pay(late, card.sign(late, 310))).isEqualTo(new Refused(Refused.Reason.SIGNATURE_NOT_RECENT));
     }
 
     @Test
@@ -168,7 +180,11 @@ class CardServiceTest {
 
     private CardPaymentResult pay(String code, String token, long amount) {
         CardPayment payment = payment(code, token, amount);
-        return cards.pay(payment, card.sign(payment));
+        return pay(payment, card.sign(payment));
+    }
+
+    private CardPaymentResult pay(CardPayment payment, CardSignature signature) {
+        return cards.pay(accounts.sign(payment, signature));
     }
 
     private CardPayment payment(String code, String token, long amount) {

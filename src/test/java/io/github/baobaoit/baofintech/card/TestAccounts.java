@@ -7,10 +7,11 @@ import io.github.baobaoit.baofintech.ledger.LedgerService;
 import io.github.baobaoit.baofintech.ledger.Reason;
 import io.github.baobaoit.baofintech.ledger.RequestInfo;
 import io.github.baobaoit.baofintech.ledger.TransactionCode;
+import io.github.baobaoit.baofintech.signature.TestSigner;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/** An empty bank, except for a merchant and a customer who has 100,000. */
-record TestAccounts(long customer, long merchant) {
+/** An empty bank, except for a merchant with terminal-1 and a customer who has 100,000. */
+record TestAccounts(long customer, long merchant, TestSigner terminal) {
 
     static TestAccounts create(JdbcClient jdbc, LedgerService ledger) {
         jdbc.sql("TRUNCATE account, ledger_transaction CASCADE").update();
@@ -18,7 +19,15 @@ record TestAccounts(long customer, long merchant) {
         RequestInfo deposit = new RequestInfo(
                 new TransactionCode("teller-1", "B1"), new Reason("Cash"), new Creator("teller-1"));
         ledger.deposit(deposit, new AccountId(insert(jdbc, "BANK_CASH")), new AccountId(customer), new Amount(100_000));
-        return new TestAccounts(customer, insert(jdbc, "MERCHANT"));
+        TestAccounts accounts = new TestAccounts(customer, insert(jdbc, "MERCHANT"), TestSigner.create());
+        jdbc.sql("INSERT INTO merchant (account_id) VALUES (?)").param(accounts.merchant).update();
+        jdbc.sql("INSERT INTO terminal (id, merchant_id, public_key) VALUES ('terminal-1', ?, ?)")
+                .params(accounts.merchant, accounts.terminal.publicKey()).update();
+        return accounts;
+    }
+
+    SignedPayment sign(CardPayment payment, CardSignature signature) {
+        return new SignedPayment(payment, signature, terminal.sign(payment.textToSign(signature.signedAt())));
     }
 
     private static long insert(JdbcClient jdbc, String type) {

@@ -35,8 +35,7 @@ class CardPaymentControllerTest {
 
     /** The customer has 100,000 and one card. */
     @BeforeEach
-    void createCard(@Autowired WebApplicationContext application, @Autowired LedgerService ledger)
-            {
+    void createCard(@Autowired WebApplicationContext application, @Autowired LedgerService ledger) {
         api = MockMvcTester.from(application);
         accounts = TestAccounts.create(jdbc, ledger);
         card = TestCard.create();
@@ -68,8 +67,8 @@ class CardPaymentControllerTest {
         "\"code\"         , \"none\"          , code is required",
         "\"signature\"    , \"none\"          , signature is required",
         "\"signedAt\"     , \"none\"          , Failed to read request",
-        "card-1           , card-2            , card is unknown or the signature is wrong",
-        "\"amount\": 80000 , \"amount\": 80001  , card is unknown or the signature is wrong"
+        "\"terminalSignature\", \"none\"     , terminal signature is required",
+        "\"signature\": \" , \"signature\": \"AAAA, card is unknown or the signature is wrong"
     })
     void explainsWhatIsWrongWithARequest(String part, String replacement, String reason) {
         String request = signed(accounts.merchant(), 80_000).replace(part, replacement);
@@ -79,10 +78,20 @@ class CardPaymentControllerTest {
         assertThat(jdbc.sql("SELECT count(*) FROM hold").query(Long.class).single()).isZero();
     }
 
-    @Test
-    void explainsThatAMerchantDoesNotExist() {
-        assertThat(send(signed(-1, 80_000))).hasStatus(HttpStatus.BAD_REQUEST).bodyJson()
-                .extractingPath("$.detail").asString().contains("does not exist");
+    // One message for all, so that nobody can find out which terminals exist.
+    @ParameterizedTest
+    @CsvSource({
+        "'\"terminalId\": \"terminal-1', '\"terminalId\": \"terminal-2'",
+        "'\"merchantId\": '           , '\"merchantId\": 9'",
+        "'\"amount\": 80000'          , '\"amount\": 80001'",
+        "'\"terminalSignature\": \"'   , '\"terminalSignature\": \"AAAA'"
+    })
+    void acceptsPaymentsOnlyFromTheTerminal(String part, String replacement) {
+        String request = signed(accounts.merchant(), 80_000).replace(part, replacement);
+
+        assertThat(send(request)).hasStatus(HttpStatus.UNAUTHORIZED).hasHeader("WWW-Authenticate", "TerminalSignature")
+                .bodyJson().extractingPath("$.detail")
+                .isEqualTo("terminal is unknown, of another merchant, or did not sign this");
     }
 
     @Test
@@ -180,11 +189,12 @@ class CardPaymentControllerTest {
 
     private String signed(String code, long merchant, long amount) {
         CardPayment payment = new CardPayment("terminal-1", code, new CardToken("card-1"), merchant, amount);
-        CardSignature signature = card.sign(payment);
+        SignedPayment signed = accounts.sign(payment, card.sign(payment));
         return """
                 {"terminalId": "terminal-1", "code": "%s", "cardToken": "card-1", "merchantId": %d, "amount": %d,
-                 "signedAt": %d, "signature": "%s"}
-                """.formatted(code, merchant, amount, signature.signedAt(), signature.value());
+                 "signedAt": %d, "signature": "%s", "terminalSignature": "%s"}
+                """.formatted(code, merchant, amount, signed.cardSignature().signedAt(), signed.cardSignature().value(),
+                signed.terminalSignature());
     }
 
     private MvcTestResult send(String json) {
