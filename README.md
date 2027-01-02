@@ -18,8 +18,8 @@ docker compose exec postgres psql -U postgres -f /sample-data.sql
 The last command creates a customer with 100,000, a merchant and `card-1`. Run it
 again to start over, and then also repeat the next step.
 
-A small program plays the card and the terminal. First create the keys of the card,
-and run the command that this prints, which gives the bank the public key:
+A small program plays the card and the terminal. First create the keys of both, and
+run the command that this prints, which gives the bank the public keys:
 
 ```bash
 java dev/CardTerminal.java new-key
@@ -41,8 +41,8 @@ Then pay 80,000 by card with `java dev/CardTerminal.java pay A1 80000`.
 curl -i http://localhost:8080/card-payments -H 'Content-Type: application/json' -d 'the changed JSON'
 ```
 
-A hold ends after 7 days. To see that, start over with the sample data and a new
-key, and pay 80,000. Then pretend that the days have passed:
+A hold ends after 7 days. To see that, start over with the sample data and new
+keys, and pay 80,000. Then pretend that the days have passed:
 
 ```bash
 docker compose exec postgres psql -U postgres -c "UPDATE hold SET created_at = now() - interval '7 days', expires_at = now()"

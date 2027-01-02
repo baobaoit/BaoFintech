@@ -3,7 +3,10 @@ package io.github.baobaoit.baofintech.card;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.baobaoit.baofintech.PostgresTestConfiguration;
+import java.io.IOException;
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -21,14 +24,32 @@ class SampleDataTest {
     @Autowired
     CardService cards;
 
+    @Autowired
+    JdbcClient jdbc;
+
     @Test
-    void givesTheAnswersShownInTheReadme(@Autowired JdbcClient jdbc) {
+    void givesTheAnswersShownInTheReadme() {
         TestCard card = TestCard.create();
         jdbc.sql("UPDATE card SET public_key = ? WHERE token = 'card-1'").param(card.publicKey()).update();
 
         assertThat(pay(card, "A1", 80_000)).isEqualTo(new CardPaymentResult.Accepted(1));
         assertThat(pay(card, "A2", 50_000))
                 .isEqualTo(new CardPaymentResult.Refused(CardPaymentResult.Refused.Reason.NOT_ENOUGH_MONEY));
+    }
+
+    @Test
+    void savesNewKeysAsOftenAsTheProgramMakesThem(@TempDir Path folder) throws IOException {
+        for (int i = 0; i < 2; i++) {
+            String instructions = CardTerminalTest.run(folder, "http://localhost", "new-key");
+            String sql = instructions.split("\"")[1];
+            jdbc.sql(sql).update();
+
+            assertThat(sql).contains(savedKey("card"), savedKey("terminal"));
+        }
+    }
+
+    private String savedKey(String table) {
+        return jdbc.sql("SELECT public_key FROM " + table).query(String.class).single();
     }
 
     private CardPaymentResult pay(TestCard card, String code, long amount) {

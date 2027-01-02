@@ -4,6 +4,7 @@ TRUNCATE account, ledger_transaction, hold RESTART IDENTITY CASCADE;
 
 -- Account 1 is the bank's cash, 2 a customer, 3 a merchant.
 INSERT INTO account (type) VALUES ('BANK_CASH'), ('CUSTOMER'), ('MERCHANT');
+INSERT INTO merchant (account_id) VALUES (3);
 
 -- The customer puts 100,000 into the account.
 INSERT INTO ledger_transaction (type, reason, created_by) VALUES ('DEPOSIT', 'Cash at the counter', 'teller-1');
