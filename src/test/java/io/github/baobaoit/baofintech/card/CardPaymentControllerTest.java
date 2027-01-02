@@ -103,9 +103,10 @@ class CardPaymentControllerTest {
     }
 
     @Test
-    void collectsAHoldOnceEvenWhenTheCardWasLockedAfterThePayment() {
+    void collectsAHoldOnceEvenWhenTheCardAndTheTerminalWereStoppedAfterThePayment() {
         String request = collection(holdMoney(), 60_000);
         jdbc.sql("UPDATE card SET locked = true").update();
+        jdbc.sql("UPDATE terminal SET blocked = true").update();
 
         MvcTestResult first = send("/card-collections", request);
         MvcTestResult again = send("/card-collections", request);

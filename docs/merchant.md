@@ -58,7 +58,9 @@ Only the new steps. The others stay as in [card.md](card.md#pay-by-card).
 
 Step 2 locks the terminal in a way that payments share, so they do not wait for
 each other. A block waits for the payments under way, and no payment is accepted
-after it is saved.
+after it is saved. New payments do not queue behind a waiting block, so a flood of
+requests delays it: 3 ms with one sender, about 1 second with 20 that never pause. A
+real terminal sends one payment at a time.
 
 ### Collect the money
 
@@ -157,5 +159,5 @@ ms, about 1.1 ms more. Many payments at the same time were not measured.
 | # | Slice | Proof | Status |
 |---|---|---|---|
 | 1 | The terminal signs each payment | An unknown terminal, a wrong key and another merchant get 401 and save nothing. Measure a payment before and after | Done |
-| 2 | Block a terminal | Its new payment is refused, another terminal still works, a resend gets the first answer, and the hold from 9:00 is collected | Planned |
+| 2 | Block a terminal | Its new payment is refused, another terminal still works, a resend gets the first answer, and the hold from 9:00 is collected | Done |
 | 3 | The merchant signs each collection | Another merchant and a terminal get 401, and the hold stays open | Planned |

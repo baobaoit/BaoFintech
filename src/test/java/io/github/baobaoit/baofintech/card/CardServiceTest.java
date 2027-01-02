@@ -78,6 +78,33 @@ class CardServiceTest {
     }
 
     @Test
+    void refusesNewPaymentsOfABlockedTerminalButRepeatsItsFirstAnswers() {
+        CardPaymentResult accepted = pay("A1", 50_000);
+        blockTerminal();
+
+        assertThat(pay("A2", 10_000)).isEqualTo(new Refused(Refused.Reason.TERMINAL_BLOCKED));
+        assertThat(pay("A1", 50_000)).isEqualTo(accepted);
+        assertThat(count("hold")).isEqualTo(1);
+    }
+
+    // Otherwise a payment could still be accepted after the bank told the shop that the terminal is blocked.
+    @Test
+    void blockingATerminalWaitsForItsPaymentUnderWay() {
+        CompletableFuture<Void> blocked = transaction.execute(status -> {
+            jdbc.sql("LOCK TABLE hold IN SHARE MODE").update();
+            var payment = CompletableFuture.supplyAsync(() -> pay("A1", 50_000));
+            await().until(() -> count("pg_locks WHERE NOT granted") == 1);
+            var block = CompletableFuture.runAsync(this::blockTerminal);
+            await().until(() -> count("pg_locks WHERE NOT granted") == 2);
+            return CompletableFuture.allOf(payment, block);
+        });
+        blocked.join();
+
+        assertThat(count("hold")).isEqualTo(1);
+        assertThat(pay("A2", 10_000)).isEqualTo(new Refused(Refused.Reason.TERMINAL_BLOCKED));
+    }
+
+    @Test
     void refusesACodeThatWasUsedForAnotherPayment() {
         pay("A1", 80_000);
 
@@ -198,6 +225,10 @@ class CardServiceTest {
 
     private void lockCard(boolean locked) {
         jdbc.sql("UPDATE card SET locked = ?").param(locked).update();
+    }
+
+    private void blockTerminal() {
+        jdbc.sql("UPDATE terminal SET blocked = true").update();
     }
 
     private long onlyHold() {

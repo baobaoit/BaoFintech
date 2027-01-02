@@ -2,6 +2,7 @@ package io.github.baobaoit.baofintech.card;
 
 import io.github.baobaoit.baofintech.merchant.MerchantService;
 import io.github.baobaoit.baofintech.merchant.TerminalRequest;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -14,9 +15,10 @@ class MerchantServiceAdapter implements Terminals {
     }
 
     @Override
-    public boolean sent(SignedPayment asked) {
+    public Optional<Sender> lockSender(SignedPayment asked) {
         CardPayment payment = asked.payment();
-        return merchants.isProven(new TerminalRequest(
-                payment.terminalId(), payment.merchantId(), asked.text(), asked.terminalSignature()));
+        TerminalRequest request = new TerminalRequest(
+                payment.terminalId(), payment.merchantId(), asked.text(), asked.terminalSignature());
+        return merchants.lockSender(request).map(terminal -> new Sender(terminal.blocked()));
     }
 }

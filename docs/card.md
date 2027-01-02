@@ -44,7 +44,8 @@ the money only in the evening. At 10:00 the card pays 50,000 at shop B.
    save nothing, so that a forged request cannot use up a code. The message is the
    same as for an unknown card, so that nobody can find out which tokens exist.
 3. If the code already has an answer, return it.
-4. Refuse if the card is locked or expired, or it signed more than 5 minutes ago.
+4. Refuse if the terminal is blocked, the card is locked or expired, or it signed
+   more than 5 minutes ago.
 5. Ask `ledger` to hold the money. It refuses when too little is available.
 6. Save the answer with its code and return it. No money has moved yet.
 
