@@ -1,7 +1,7 @@
 # Merchant design
 
-`merchant` proves which terminal and which merchant sent a request. Terminals
-already prove it. Anyone who can reach the API can still claim to be a merchant.
+`merchant` proves which terminal and which merchant sent a request. Without it,
+anyone who can reach the API could claim to be any of them.
 
 Read this file and [card.md](card.md) before working on merchants. Update it in
 the pull request that changes a decision or finishes a slice.
@@ -154,10 +154,16 @@ took turns, so that both had the same conditions:
 Conclusion: the hypothesis holds. The median of the rounds went from 5.23 to 6.29
 ms, about 1.1 ms more. Many payments at the same time were not measured.
 
+### Check the merchant of each collection
+
+Measured in the same way and with the same hypothesis, with 100,000 merchants. The
+five rounds took 3.02, 3.08, 3.79, 4.10 and 4.26 ms without the check, and 4.47,
+4.45, 5.34, 5.54 and 5.53 ms with it. The hypothesis holds: about 1.4 ms more.
+
 ## Slices
 
 | # | Slice | Proof | Status |
 |---|---|---|---|
 | 1 | The terminal signs each payment | An unknown terminal, a wrong key and another merchant get 401 and save nothing. Measure a payment before and after | Done |
 | 2 | Block a terminal | Its new payment is refused, another terminal still works, a resend gets the first answer, and the hold from 9:00 is collected | Done |
-| 3 | The merchant signs each collection | Another merchant and a terminal get 401, and the hold stays open | Planned |
+| 3 | The merchant signs each collection | Another merchant and a terminal get 401, and the hold stays open | Done |

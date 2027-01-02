@@ -59,7 +59,7 @@ class CardTerminalTest {
                 {"merchantId": 3, "code": "C1", "holdId": 5, "amount": 60000, "signature": "%s"}
                 """.formatted(signature)));
         assertThat(savedKey(instructions, "merchant SET public_key = '")
-                .signed("collect\n3\nC1\n5\n60000", signature)).isTrue();
+                .signed(new CardCollection(3, "C1", 5, 60_000).textToSign(), signature)).isTrue();
     }
 
     // The key is in the SQL that the program prints, after the given words and before the next quote.

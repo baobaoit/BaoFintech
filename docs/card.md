@@ -88,11 +88,12 @@ codes and card tokens have at most 64 letters, digits and dashes.
 `POST /card-collections`:
 
 ```json
-{"merchantId": 3, "code": "C1", "holdId": 1, "amount": 60000}
+{"merchantId": 3, "code": "C1", "holdId": 1, "amount": 60000,
+ "signature": "Base64 of what the merchant signed"}
 ```
 
-The statuses mean the same, except that merchants cannot be told apart yet, so there
-is no 401. 200 is `ACCEPTED` with a `transactionId`, or `REFUSED`
+The statuses mean the same, and 401 that the merchant is unknown or did not sign
+this, see [merchant.md](merchant.md#collect-the-money). 200 is `ACCEPTED` with a `transactionId`, or `REFUSED`
 when the hold has ended and the customer has too little for the whole amount.
 400 is also the answer when the hold is already collected, is for another merchant
 or holds less than the amount.
@@ -138,10 +139,8 @@ calling `LedgerService`.
 - A card can still be used on its last day, which ends at midnight in Vietnam.
   Nothing issues cards yet, so they are added to the database by hand.
 - Tests create their keys when they run. No private key is committed.
-- Terminals and merchants do not prove who they are yet (see
-  [merchant.md](merchant.md)), so the API must run only
-  on a developer's machine. Whoever knows a hold and its merchant could collect
-  1 VND, which closes the hold and makes the merchant lose the rest.
+- The API runs only on a developer's machine, see
+  [merchant.md](merchant.md#assumptions).
 - No PIN, no spending limits, and a merchant cannot cancel a hold.
 
 ## Slices

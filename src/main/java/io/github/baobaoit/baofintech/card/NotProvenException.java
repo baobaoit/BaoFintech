@@ -1,9 +1,16 @@
 package io.github.baobaoit.baofintech.card;
 
-/** The terminal is not proven. Gives no reason, so that nobody can find out which terminals exist. */
+/** The sender is not proven. Gives no single reason, so that nobody can find out which senders exist. */
 class NotProvenException extends RuntimeException {
 
-    NotProvenException() {
-        super("terminal is unknown, of another merchant, or did not sign this");
+    private final String missing;
+
+    NotProvenException(String missing, String message) {
+        super(message);
+        this.missing = missing;
+    }
+
+    String missing() {
+        return missing;
     }
 }

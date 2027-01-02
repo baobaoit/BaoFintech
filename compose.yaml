@@ -1,5 +1,5 @@
 # Runs the application on your own machine. Never use it on a server: the database
-# has no password and the API does not check who calls it.
+# has no password, and the API has no HTTPS and no limit on requests.
 services:
   postgres:
     image: postgres:18-alpine
