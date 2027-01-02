@@ -45,15 +45,21 @@ class CardTerminalTest {
     }
 
     @Test
-    void sendsACollection() throws IOException {
+    void sendsACollectionThatTheMerchantSigned() throws IOException {
         CompletableFuture<byte[]> received = new CompletableFuture<>();
         HttpServer bank = startBank("/card-collections", received);
+        String instructions = run(bank, "new-key");
         String answer = run(bank, "collect", "C1", "5", "60000");
         bank.stop(0);
 
         assertThat(answer).contains("\n200 ");
-        assertThat(JsonMapper.shared().readTree(received.join())).isEqualTo(JsonMapper.shared()
-                .readTree("{\"merchantId\": 3, \"code\": \"C1\", \"holdId\": 5, \"amount\": 60000}"));
+        JsonNode sent = JsonMapper.shared().readTree(received.join());
+        String signature = sent.path("signature").asString();
+        assertThat(sent).isEqualTo(JsonMapper.shared().readTree("""
+                {"merchantId": 3, "code": "C1", "holdId": 5, "amount": 60000, "signature": "%s"}
+                """.formatted(signature)));
+        assertThat(savedKey(instructions, "merchant SET public_key = '")
+                .signed("collect\n3\nC1\n5\n60000", signature)).isTrue();
     }
 
     // The key is in the SQL that the program prints, after the given words and before the next quote.

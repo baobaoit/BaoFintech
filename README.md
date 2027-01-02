@@ -18,8 +18,9 @@ docker compose exec postgres psql -U postgres -f /sample-data.sql
 The last command creates a customer with 100,000, a merchant and `card-1`. Run it
 again to start over, and then also repeat the next step.
 
-A small program plays the card and the terminal. First create the keys of both, and
-run the command that this prints, which gives the bank the public keys:
+A small program plays the card, the terminal and the merchant. First create the keys
+of all three, and run the command that this prints, which gives the bank the public
+keys:
 
 ```bash
 java dev/CardTerminal.java new-key

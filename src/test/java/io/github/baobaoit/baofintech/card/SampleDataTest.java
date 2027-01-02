@@ -49,7 +49,7 @@ class SampleDataTest {
             String sql = instructions.split("\"")[1];
             jdbc.sql(sql).update();
 
-            assertThat(sql).contains(savedKey("card"), savedKey("terminal"));
+            assertThat(sql).contains(savedKey("card"), savedKey("terminal"), savedKey("merchant"));
         }
     }
 
