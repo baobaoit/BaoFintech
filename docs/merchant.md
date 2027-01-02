@@ -1,7 +1,7 @@
 # Merchant design
 
-`merchant` proves which terminal and which merchant sent a request. Today anyone
-who can reach the API can claim to be any of them.
+`merchant` proves which terminal and which merchant sent a request. Terminals
+already prove it. Anyone who can reach the API can still claim to be a merchant.
 
 Read this file and [card.md](card.md) before working on merchants. Update it in
 the pull request that changes a decision or finishes a slice.
@@ -130,10 +130,32 @@ Written from general knowledge, not from the rules of a bank or card network.
 | A payment after the theft is treated as usual | The shop's bank may keep the money back while it investigates |
 | A thief gains nothing | A thief may use refunds to send money to their own card |
 
+## Measurements
+
+### Check the terminal of each payment
+
+Hypothesis: a payment takes less than 2 ms longer, for one more signature check and
+one more read of the database.
+
+Median of 201 payments in each round, after 300 to warm up, one at a time and
+without HTTP. The database had 100,000 terminals. Payments with and without the check
+took turns, so that both had the same conditions:
+
+| Round | Without the check | With the check |
+|---|---|---|
+| 1 | 5.14 ms | 6.29 ms |
+| 2 | 5.64 ms | 6.70 ms |
+| 3 | 5.29 ms | 6.59 ms |
+| 4 | 5.23 ms | 6.29 ms |
+| 5 | 4.80 ms | 5.77 ms |
+
+Conclusion: the hypothesis holds. The median of the rounds went from 5.23 to 6.29
+ms, about 1.1 ms more. Many payments at the same time were not measured.
+
 ## Slices
 
 | # | Slice | Proof | Status |
 |---|---|---|---|
-| 1 | The terminal signs each payment | An unknown terminal, a wrong key and another merchant get 401 and save nothing. Measure a payment before and after | Planned |
+| 1 | The terminal signs each payment | An unknown terminal, a wrong key and another merchant get 401 and save nothing. Measure a payment before and after | Done |
 | 2 | Block a terminal | Its new payment is refused, another terminal still works, a resend gets the first answer, and the hold from 9:00 is collected | Planned |
 | 3 | The merchant signs each collection | Another merchant and a terminal get 401, and the hold stays open | Planned |
